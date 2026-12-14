@@ -1,0 +1,16 @@
+{
+  "_comment": "USD per million tokens (cache_write_5m = 1.25x input, cache_write_1h = 2x input; cache_read varies by model). Source: platform.claude.com/docs/en/about-claude/pricing, fetched 2026-12-14. Keys are matched as substrings of the model id, longest key wins. Re-check before relying on it; US-only inference_geo adds x1.1 (not modelled).",
+  "claude-fable-5-2":  {"input": 8,    "cache_write_5m": 10,    "cache_write_1h": 16,   "cache_read": 0.20, "output": 40},
+  "claude-mythos-5-2": {"input": 8,    "cache_write_5m": 10,    "cache_write_1h": 16,   "cache_read": 0.20, "output": 40},
+  "claude-fable-5-1":  {"input": 10,   "cache_write_5m": 12.5,  "cache_write_1h": 20,   "cache_read": 0.25, "output": 50},
+  "claude-mythos-5-1": {"input": 10,   "cache_write_5m": 12.5,  "cache_write_1h": 20,   "cache_read": 0.25, "output": 50},
+  "claude-fable-5":    {"input": 10,   "cache_write_5m": 12.5,  "cache_write_1h": 20,   "cache_read": 1.00, "output": 50},
+  "claude-mythos-5":   {"input": 10,   "cache_write_5m": 12.5,  "cache_write_1h": 20,   "cache_read": 1.00, "output": 50},
+  "claude-opus-5-5":   {"input": 4,    "cache_write_5m": 5,     "cache_write_1h": 8,    "cache_read": 0.20, "output": 20},
+  "claude-opus-5":     {"input": 5,    "cache_write_5m": 6.25,  "cache_write_1h": 10,   "cache_read": 0.50, "output": 25},
+  "claude-sonnet-5-5": {"input": 2,    "cache_write_5m": 2.5,   "cache_write_1h": 4,    "cache_read": 0.10, "output": 10},
+  "claude-sonnet-5":   {"input": 2,    "cache_write_5m": 2.5,   "cache_write_1h": 4,    "cache_read": 0.20, "output": 10},
+  "claude-haiku-5-5":  {"input": 0.10, "cache_write_5m": 0.125, "cache_write_1h": 0.20, "cache_read": 0.01, "output": 0.50,
+                        "long_context": {"threshold_prompt_tokens": 100000, "input": 0.50, "cache_write_5m": 0.625, "cache_write_1h": 1.00, "cache_read": 0.05, "output": 2.50}},
+  "default": {"input": 0, "cache_write_5m": 0, "cache_write_1h": 0, "cache_read": 0, "output": 0}
+}
