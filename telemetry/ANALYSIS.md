@@ -1,5 +1,7 @@
 ## Analysis (coordinator, written after the final `aggregate.py report`)
 
+Figures as of the final regeneration (21:25 UTC). The coordinator session keeps accruing tokens until it ends; rerun `aggregate.py collect && aggregate.py report` for later totals.
+
 Scope: one coordinator session (Claude Opus 5.5, effort medium) and 18 Sonnet 5.5 sub-agents
 (medium effort, set through the Agent tool's `effort` parameter, recorded on every `spawn`, and VERIFIED in the transcripts: every API request of all 18 workers and of the coordinator carries `"effort":"medium"`). One
 earlier, unrelated Sonnet session in the same project directory (16:44–16:54 UTC, before the go-ahead) is
@@ -8,10 +10,10 @@ excluded; see "Excluded sessions". Ledger timestamps are UTC; some note texts qu
 ### Coordinator vs workers
 | role | model | agents | output tokens | all tokens | USD | share |
 |---|---|---|---|---|---|---|
-| coordinator | claude-opus-5-5 | 1 | 184,199 (15.9 %) | 41.8 M (28.8 %) | 14.45 | 33.3 % |
-| workers | claude-sonnet-5-5 | 18 | 973,318 (84.1 %) | 103.5 M (71.2 %) | 28.91 | 66.7 % |
-| total | | 19 | 1,157,517 | 145.3 M | 43.36 | |
-- The coordinator produced ~16 % of output tokens but ~33 % of the cost. Its cost is
+| coordinator | claude-opus-5-5 | 1 | 213,114 (18.0 %) | 49.4 M (32.3 %) | 16.92 | 36.9 % |
+| workers | claude-sonnet-5-5 | 18 | 973,318 (82.0 %) | 103.5 M (67.7 %) | 28.91 | 63.1 % |
+| total | | 19 | 1,186,432 | 152.9 M | 45.83 | |
+- The coordinator produced ~18 % of output tokens but ~37 % of the cost. Its cost is
   mostly cache reads of a long, growing context (Opus rates, 1 h cache writes). The workers' cost is spread
   over many short contexts (5 min cache writes).
 - Policy: every worker row is `claude-sonnet-5-5` (no violation); the coordinator is `claude-opus-5-5`.
@@ -45,7 +47,7 @@ excluded; see "Excluded sessions". Ledger timestamps are UTC; some note texts qu
 - Open quality debt at report time: per-step history stored in unsteady `info` (~1 MB JSON per Study run); level-1 Re_c checked at 8/83 points; 32-point periodic test set; wide binomial CIs on calibration coverage (10–24 truths); stretch goals U-h/U-i and parametric derivatives not done.
 
 ### Parallelism
-- Build span 4.04 h; sum of sub-agent wall time 12.2 h; sub-agents active (union) 3.82 h.
+- Build span 4.15 h (includes the post-build reporting phase); sum of sub-agent wall time 12.2 h; sub-agents active (union) 3.82 h.
   Concurrency: max 7, mean 3.20 while any sub-agent was active.
 - Waves:
   - G1: 5 workers in parallel, all done in ~5 min.
@@ -60,8 +62,8 @@ excluded; see "Excluded sessions". Ledger timestamps are UTC; some note texts qu
   deliberately capped once the machine saturated.
 
 ### Reconciliation
-- Tool calls: the transcripts carry 1024 tool_use blocks (deduplicated by id) and the
-  PostToolUse hooks logged 970.
+- Tool calls: the transcripts carry 1043 tool_use blocks (deduplicated by id) and the
+  PostToolUse hooks logged 989.
   - Per agent, the transcript count is the ledger-reported count + 1, because `SubagentHandback` is not
     counted in the Agent result.
   - The hook count is lower for long-running agents. The tool calls without a PostToolUse event are
@@ -93,6 +95,12 @@ worker failures.
   workers), not only orchestration proper.
 - The coordinator's context grew over 4 h, and cache reads of that context dominate its cost.
 
+### CPU time
+See the "CPU time" section, produced by `telemetry/cpu_usage.py`:
+- About 46 logical-CPU-hours of machine time, against 46 USD of LLM usage.
+- Recorded solver campaigns: 26 core-hours, 13 of them in the periodic study's level-0 training set.
+- Machine-side compute, not tokens, set the wall clock from G3 onward.
+
 ### Takeaways
 1. Frozen interfaces written by the coordinator before each parallel wave (Mesh/Model contracts,
    DFGConfig, workbench stubs) allowed 4–5 workers per wave with zero merge conflicts and no API-mismatch
@@ -100,6 +108,6 @@ worker failures.
 2. The one real correctness bug (a cache key) was caught by a downstream worker through a science-level
    check: a Sobol index looked wrong. It was not caught by unit tests. The dimensional-analysis check
    and known-answer tests paid off.
-3. On a single workstation, the CPU/RAM budget across concurrent compute-heavy workers needs explicit
+3. On a single workstation (≈ 46 CPU-hours used in 4.1 h on 10 physical cores), the CPU/RAM budget across concurrent compute-heavy workers needs explicit
    policing: single-thread BLAS, per-worker process caps, `maxtasksperchild`. Agent concurrency was not the
    bottleneck.

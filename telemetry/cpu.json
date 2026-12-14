@@ -1,0 +1,126 @@
+{
+ "machine": {
+  "logical_cpus": 20,
+  "boot_unix": 1797266565,
+  "now_unix": 1797283515.7632282,
+  "since_boot_h": 4.708545341160562,
+  "busy_cpu_h": 48.11346666666667,
+  "idle_cpu_h": 45.59567222222223,
+  "baseline_busy_cores_now": 0.4429999999993015,
+  "baseline_cpu_h_since_boot": 2.0858855861308405,
+  "build_attributable_upper_cpu_h": 46.027581080535825
+ },
+ "build_window": {
+  "start_unix": 1797268550.854024,
+  "end_unix": 1797283515.629784,
+  "hours": 4.1568821556038325
+ },
+ "claude_process_tree": {
+  "27190": {
+   "self_s": 0.30321944444444443,
+   "children_s": 4.202163888888889,
+   "start_after_boot_s": 1984.62
+  }
+ },
+ "solver_runs_core_h": {
+  "DFG 2D-2 verification runs": {
+   "runs": 6,
+   "core_h": 1.7659507798911107
+  },
+  "onset map_level0": {
+   "runs": 83,
+   "core_h": 2.0216057492899986
+  },
+  "onset map_level1": {
+   "runs": 8,
+   "core_h": 1.0004376389572214
+  },
+  "onset validate": {
+   "runs": 4,
+   "core_h": 1.230852519067777
+  },
+  "study runs: pilot/runs": {
+   "runs": 16,
+   "core_h": 0.012587631974722248
+  },
+  "study runs: quickstart_study/runs": {
+   "runs": 4,
+   "core_h": 0.007742306287777359
+  },
+  "study runs: study_steady/L0": {
+   "runs": 1991,
+   "core_h": 1.6068754637555556
+  },
+  "study runs: study_steady/L1": {
+   "runs": 56,
+   "core_h": 0.23945356039583454
+  },
+  "study runs: study_steady/L2": {
+   "runs": 17,
+   "core_h": 0.49289400734833433
+  },
+  "study runs: study_steady/U0": {
+   "runs": 2,
+   "core_h": 0.03228562209833348
+  },
+  "study runs: study_unsteady/L0": {
+   "runs": 160,
+   "core_h": 13.316789849885007
+  },
+  "study runs: study_unsteady/L1": {
+   "runs": 10,
+   "core_h": 3.6436923268380554
+  },
+  "study runs: study_unsteady/conv_prod": {
+   "runs": 6,
+   "core_h": 0.26357556748277805
+  },
+  "study runs: study_unsteady/conv_tight": {
+   "runs": 6,
+   "core_h": 0.6433691593680555
+  },
+  "study runs: study_unsteady/dim": {
+   "runs": 4,
+   "core_h": 0.13239423999833333
+  }
+ },
+ "solver_runs_total_core_h": 26.410506422638893,
+ "timeline_30min": [
+  [
+   "17:00",
+   0.0
+  ],
+  [
+   "17:30",
+   1.29
+  ],
+  [
+   "18:00",
+   3.47
+  ],
+  [
+   "18:30",
+   2.21
+  ],
+  [
+   "19:00",
+   2.01
+  ],
+  [
+   "19:30",
+   8.64
+  ],
+  [
+   "20:00",
+   12.0
+  ],
+  [
+   "20:30",
+   10.74
+  ],
+  [
+   "21:00",
+   0.42
+  ]
+ ]
+}

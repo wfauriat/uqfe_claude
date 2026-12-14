@@ -200,6 +200,12 @@ def report():
         o += ["", "## Excluded sessions (not part of this build)", ""]
         for r in excluded:
             o.append(f"- {r['agent']} model {r['model']}, {r['start']:%H:%M}–{r['end']:%H:%M} UTC, {r['turns']} turns, USD {r['cost_usd']:.2f}: no SessionStart hook of the build; excluded from totals.")
+    # Coordinator-written sections (kept in separate files so the report regenerates in one command):
+    # CPU.md from telemetry/cpu_usage.py, ANALYSIS.md written after reading this report.
+    for extra in ("CPU.md", "ANALYSIS.md"):
+        fp = os.path.join(ROOT, extra)
+        if os.path.exists(fp):
+            o += ["", open(fp).read().rstrip()]
     open(os.path.join(ROOT, "report.md"), "w").write("\n".join(o) + "\n")
     print("wrote telemetry/report.md and summary.csv")
 

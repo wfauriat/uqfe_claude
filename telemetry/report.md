@@ -1,34 +1,34 @@
 # Build telemetry report
 
-- Build wall-clock span: 14555s (2026-12-14 17:16:03 to 21:18:38 UTC)
+- Build wall-clock span: 14952s (2026-12-14 17:16:03 to 21:25:15 UTC)
 - Agents (transcripts): 1 main, 18 sub-agent (1 non-build session(s) excluded, see below)
-- Sum of agent wall-clock: 58580s (vs span: parallelism indicator)
-- Tokens: input 2,124 | output 1,157,517 | cache read 140,156,720 | cache write 5m 3,716,070 / 1h 312,091
-- Orchestrator (main) tokens in/out: 470 / 184,199
+- Sum of agent wall-clock: 58976s (vs span: parallelism indicator)
+- Tokens: input 2,166 | output 1,186,432 | cache read 147,659,033 | cache write 5m 3,716,070 / 1h 361,768
+- Orchestrator (main) tokens in/out: 512 / 213,114
 - Sub-agent tokens in/out: 1,654 / 973,318
-- Tool calls: 1024 | est. cost USD: 43.36 (0 if pricing.json is unfilled)
-- Hook events logged: {'PostToolUse': 975, 'Stop': 45, 'SubagentStop': 58, 'PreToolUse': 1014, 'SessionStart': 1, 'SubagentStart': 20}
+- Tool calls: 1043 | est. cost USD: 45.83 (0 if pricing.json is unfilled)
+- Hook events logged: {'PostToolUse': 994, 'Stop': 46, 'SubagentStop': 58, 'PreToolUse': 1033, 'SessionStart': 1, 'SubagentStart': 20}
 
 ## Coordinator vs workers
 
 | role | model(s) | agents | output tokens | all tokens (in+out+cache r/w) | USD | share of USD |
 |---|---|---|---|---|---|---|
-| coordinator | claude-opus-5-5 | 1 | 184,199 | 41,812,481 | 14.45 | 33.3 % |
-| workers | claude-sonnet-5-5 | 18 | 973,318 | 103,532,041 | 28.91 | 66.7 % |
+| coordinator | claude-opus-5-5 | 1 | 213,114 | 49,393,428 | 16.92 | 36.9 % |
+| workers | claude-sonnet-5-5 | 18 | 973,318 | 103,532,041 | 28.91 | 63.1 % |
 
 - Policy check (workers must be claude-sonnet-5-5): no violation
 - Coordinator model check (claude-opus-5-5): ok
 
 ## Parallelism
 
-- Span 14555s; sum of sub-agent wall 44024s; sub-agents active (union) 13749s;
-  max concurrent sub-agents 7; mean concurrency while any active 3.20; sum/span = 3.02.
+- Span 14952s; sum of sub-agent wall 44024s; sub-agents active (union) 13749s;
+  max concurrent sub-agents 7; mean concurrency while any active 3.20; sum/span = 2.94.
 
 ## Per agent
 
 | agent | task | model | turns | wall s | in | out | cache r | cache w 5m | cache w 1h | USD | tools | first prompt |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| main:434d053a | (coordinator) | claude-opus-5-5 | 191 | 14555.5 | 470 | 184,199 | 41,315,721 | 0 | 312,091 | 14.4457 | 169 {'Bash': 125, 'Read': 4, 'Write': 3, 'Agent': 18, 'ToolSearch': 1, 'SendMessage': 14, 'Edit': 4} |  |
+| main:434d053a | (coordinator) | claude-opus-5-5 | 211 | 14951.9 | 512 | 213,114 | 48,818,034 | 0 | 361,768 | 16.9221 | 188 {'Bash': 142, 'Read': 4, 'Write': 5, 'Agent': 18, 'ToolSearch': 1, 'SendMessage': 14, 'Edit': 4} |  |
 | agent:a10c87f0090d48def | T01-ufe-mesh | claude-sonnet-5-5 | 11 | 265.1 | 22 | 26,520 | 470,987 | 61,456 | 0 | 0.4660 | 12 {'Read': 1, 'Bash': 10, 'SubagentHandback': 1} | You are task T01-ufe-mesh. Your complete specification is in the file /home/ai-u |
 | agent:a553a4199b220a2a5 | T02-ufe-fem | claude-sonnet-5-5 | 16 | 303.4 | 32 | 46,877 | 924,208 | 86,740 | 0 | 0.7781 | 16 {'Read': 1, 'Bash': 14, 'SubagentHandback': 1} | You are task T02-ufe-fem. Your complete specification is in the file /home/ai-us |
 | agent:a41e89f6ef03ac6f9 | T03-uqkit-core | claude-sonnet-5-5 | 7 | 164.4 | 14 | 28,079 | 243,239 | 60,920 | 0 | 0.4574 | 7 {'Read': 1, 'Bash': 5, 'SubagentHandback': 1} | You are task T03-uqkit-core. Your complete specification is in the file /home/ai |
@@ -73,12 +73,12 @@
 
 ## Reconciliation
 
-- Tool calls (build sessions): transcripts 1024 vs PostToolUse hooks 972.
+- Tool calls (build sessions): transcripts 1043 vs PostToolUse hooks 991.
 - Per agent: transcript tool_use blocks (deduplicated by id) vs PostToolUse hooks; reported = figures copied from the Agent result into the ledger (`subagent_tokens` there is the sub-agent's own token count as reported by the harness, compared with transcript output and total tokens).
 
 | agent | task | transcript tools | hook tools | reported tools | transcript out | transcript total tok | reported tokens |
 |---|---|---|---|---|---|---|---|
-| main:434d053a | (coordinator) | 169 | 165 |  | 184,199 | 41,812,481 |  |
+| main:434d053a | (coordinator) | 188 | 184 |  | 213,114 | 49,393,428 |  |
 | agent:a10c87f0090d48def | T01-ufe-mesh | 12 | 12 | 11 | 26,520 | 558,985 | 62761 |
 | agent:a553a4199b220a2a5 | T02-ufe-fem | 16 | 16 | 15 | 46,877 | 1,057,857 | 88367 |
 | agent:a41e89f6ef03ac6f9 | T03-uqkit-core | 7 | 7 | 6 | 28,079 | 332,252 | 62258 |
@@ -102,7 +102,48 @@
 
 - main:0cebd6f2 model claude-sonnet-5-5, 16:44–16:54 UTC, 15 turns, USD 0.74: no SessionStart hook of the build; excluded from totals.
 
+## CPU time (machine-side compute)
+
+Machine: 20 logical CPUs (10 physical cores), 16 GB RAM. Build window (ledger): 4.16 h, i.e. 83 logical-CPU-hours available (42 physical-core-hours).
+
+| estimate | CPU-hours | what it is |
+|---|---|---|
+| A. machine busy since boot | 48.1 | all processes since boot (4.71 h ago, ~33 min before the build), incl. desktop/IDE |
+| A′. A minus idle baseline | 46.0 | baseline 0.44 busy cores measured now × time since boot; upper bound for the build |
+| B. Claude Code process + reaped children (pid 27190) | 4.5 | 0.30 h the CLI itself + 4.2 h foreground commands/tests/scripts; lower bound (nohup'd background jobs not counted) |
+| C. solver runs (itemised, wall × 1 thread) | 26.4 | core-occupancy of recorded solver runs (below) |
+
+Itemised solver runs (C):
+
+| group | runs | core-hours |
+|---|---|---|
+| DFG 2D-2 verification runs | 6 | 1.77 |
+| onset map_level0 | 83 | 2.02 |
+| onset map_level1 | 8 | 1.00 |
+| onset validate | 4 | 1.23 |
+| study runs: pilot/runs | 16 | 0.01 |
+| study runs: quickstart_study/runs | 4 | 0.01 |
+| study runs: study_steady/L0 | 1991 | 1.61 |
+| study runs: study_steady/L1 | 56 | 0.24 |
+| study runs: study_steady/L2 | 17 | 0.49 |
+| study runs: study_steady/U0 | 2 | 0.03 |
+| study runs: study_unsteady/L0 | 160 | 13.32 |
+| study runs: study_unsteady/L1 | 10 | 3.64 |
+| study runs: study_unsteady/conv_prod | 6 | 0.26 |
+| study runs: study_unsteady/conv_tight | 6 | 0.64 |
+| study runs: study_unsteady/dim | 4 | 0.13 |
+
+Solver core-occupancy timeline from C (mean busy cores per 30 min, UTC):
+
+| 17:00 | 17:30 | 18:00 | 18:30 | 19:00 | 19:30 | 20:00 | 20:30 | 21:00 |
+|---|---|---|---|---|---|---|---|---|
+| 0.0 | 1.3 | 3.5 | 2.2 | 2.0 | 8.6 | 12.0 | 10.7 | 0.4 |
+
+Reading: estimate A′ gives about 46 logical-CPU-hours over the 4.2 h build window, i.e. on average 11.1 busy logical CPUs out of 20 (the machine has 10 physical cores). The load was very uneven: G0–G2 were mostly agent reasoning and short tests, while the G3/G4 campaigns kept 9–12 solver processes busy for about 1.5 h (timeline), on top of surrogate fitting, samplers and tests in parent processes. The recorded solver runs (C, 26 core-hours) are dominated by the periodic-regime study (level-0 training set plus level-1 truths). In that phase CPU and RAM were the binding constraints, not LLM throughput: load reached ~31 on 20 logical CPUs, memory fell to 1.5 GB, and the user-approved cuts (level-1 verification pairs, test-set size, onset level-1 checks) traded CPU-hours for wall-clock time. C is wall-based, so in oversubscribed periods it overstates the CPU each run actually received, and it omits work outside recorded runs (fits, MCMC, tests, the steady study's early discarded passes, T10's stopped map pool).
+
 ## Analysis (coordinator, written after the final `aggregate.py report`)
+
+Figures as of the final regeneration (21:25 UTC). The coordinator session keeps accruing tokens until it ends; rerun `aggregate.py collect && aggregate.py report` for later totals.
 
 Scope: one coordinator session (Claude Opus 5.5, effort medium) and 18 Sonnet 5.5 sub-agents
 (medium effort, set through the Agent tool's `effort` parameter, recorded on every `spawn`, and VERIFIED in the transcripts: every API request of all 18 workers and of the coordinator carries `"effort":"medium"`). One
@@ -112,10 +153,10 @@ excluded; see "Excluded sessions". Ledger timestamps are UTC; some note texts qu
 ### Coordinator vs workers
 | role | model | agents | output tokens | all tokens | USD | share |
 |---|---|---|---|---|---|---|
-| coordinator | claude-opus-5-5 | 1 | 184,199 (15.9 %) | 41.8 M (28.8 %) | 14.45 | 33.3 % |
-| workers | claude-sonnet-5-5 | 18 | 973,318 (84.1 %) | 103.5 M (71.2 %) | 28.91 | 66.7 % |
-| total | | 19 | 1,157,517 | 145.3 M | 43.36 | |
-- The coordinator produced ~16 % of output tokens but ~33 % of the cost. Its cost is
+| coordinator | claude-opus-5-5 | 1 | 213,114 (18.0 %) | 49.4 M (32.3 %) | 16.92 | 36.9 % |
+| workers | claude-sonnet-5-5 | 18 | 973,318 (82.0 %) | 103.5 M (67.7 %) | 28.91 | 63.1 % |
+| total | | 19 | 1,186,432 | 152.9 M | 45.83 | |
+- The coordinator produced ~18 % of output tokens but ~37 % of the cost. Its cost is
   mostly cache reads of a long, growing context (Opus rates, 1 h cache writes). The workers' cost is spread
   over many short contexts (5 min cache writes).
 - Policy: every worker row is `claude-sonnet-5-5` (no violation); the coordinator is `claude-opus-5-5`.
@@ -149,7 +190,7 @@ excluded; see "Excluded sessions". Ledger timestamps are UTC; some note texts qu
 - Open quality debt at report time: per-step history stored in unsteady `info` (~1 MB JSON per Study run); level-1 Re_c checked at 8/83 points; 32-point periodic test set; wide binomial CIs on calibration coverage (10–24 truths); stretch goals U-h/U-i and parametric derivatives not done.
 
 ### Parallelism
-- Build span 4.04 h; sum of sub-agent wall time 12.2 h; sub-agents active (union) 3.82 h.
+- Build span 4.15 h (includes the post-build reporting phase); sum of sub-agent wall time 12.2 h; sub-agents active (union) 3.82 h.
   Concurrency: max 7, mean 3.20 while any sub-agent was active.
 - Waves:
   - G1: 5 workers in parallel, all done in ~5 min.
@@ -164,8 +205,8 @@ excluded; see "Excluded sessions". Ledger timestamps are UTC; some note texts qu
   deliberately capped once the machine saturated.
 
 ### Reconciliation
-- Tool calls: the transcripts carry 1024 tool_use blocks (deduplicated by id) and the
-  PostToolUse hooks logged 970.
+- Tool calls: the transcripts carry 1043 tool_use blocks (deduplicated by id) and the
+  PostToolUse hooks logged 989.
   - Per agent, the transcript count is the ledger-reported count + 1, because `SubagentHandback` is not
     counted in the Agent result.
   - The hook count is lower for long-running agents. The tool calls without a PostToolUse event are
@@ -197,6 +238,12 @@ worker failures.
   workers), not only orchestration proper.
 - The coordinator's context grew over 4 h, and cache reads of that context dominate its cost.
 
+### CPU time
+See the "CPU time" section, produced by `telemetry/cpu_usage.py`:
+- About 46 logical-CPU-hours of machine time, against 46 USD of LLM usage.
+- Recorded solver campaigns: 26 core-hours, 13 of them in the periodic study's level-0 training set.
+- Machine-side compute, not tokens, set the wall clock from G3 onward.
+
 ### Takeaways
 1. Frozen interfaces written by the coordinator before each parallel wave (Mesh/Model contracts,
    DFGConfig, workbench stubs) allowed 4–5 workers per wave with zero merge conflicts and no API-mismatch
@@ -204,6 +251,6 @@ worker failures.
 2. The one real correctness bug (a cache key) was caught by a downstream worker through a science-level
    check: a Sobol index looked wrong. It was not caught by unit tests. The dimensional-analysis check
    and known-answer tests paid off.
-3. On a single workstation, the CPU/RAM budget across concurrent compute-heavy workers needs explicit
+3. On a single workstation (≈ 46 CPU-hours used in 4.1 h on 10 physical cores), the CPU/RAM budget across concurrent compute-heavy workers needs explicit
    policing: single-thread BLAS, per-worker process caps, `maxtasksperchild`. Agent concurrency was not the
    bottleneck.
