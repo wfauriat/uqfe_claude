@@ -5,19 +5,28 @@ description = "ufe: owned 2D FE Navier-Stokes solver (DFG cylinder); uqkit: solv
 requires-python = ">=3.12"
 dependencies = ["numpy>=2.0", "scipy>=1.13", "matplotlib>=3.8"]
 
+[project.optional-dependencies]
+gui = ["PySide6>=6.7"]
+
+[project.scripts]
+uqfe-workbench = "uqfe_workbench.__main__:main"
+
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6", "scikit-learn>=1.5", "numba>=0.60"]
+dev = ["pytest>=8", "ruff>=0.6", "scikit-learn>=1.5", "numba>=0.60", "pytest-qt>=4.4"]
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/ufe", "src/uqkit", "src/ufe_uq"]
+packages = ["src/ufe", "src/uqkit", "src/ufe_uq", "src/uqfe_workbench"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["slow: long-running benchmark tests (deselect with -m 'not slow')"]
+markers = [
+  "slow: long-running benchmark tests (deselect with -m 'not slow')",
+  "gui: workbench Qt tests (need the gui extra; run offscreen)",
+]
 addopts = "-m 'not slow' -q"
 
 [tool.ruff]
