@@ -178,7 +178,11 @@ def report():
     for r in sorted(rows, key=lambda r: r["start"].timestamp() if r["start"] else 0):
         o.append(f"| {r['agent']} | {r['task']} | {r['model']} | {r['turns']} | {r['wall_s']} | {r['input']:,} | {r['output']:,} | {r['cache_read']:,} | {r['cw5']:,} | {r['cw1']:,} | {r['cost_usd']:.4f} | {r['tool_calls']} {r['tools']} | {r['prompt'][:80].replace('|','/').replace(chr(10),' ')} |")
     o += ["", "## Tasks (orchestrator ledger)", "", "| task | spawns | status | model | spec | spec chars | reported tokens | reported tools | reported s |", "|---|---|---|---|---|---|---|---|---|"]
-    spec_chars = {e["task_id"]: e.get("spec_chars") for e in L if e.get("src") == "orchestrator" and e.get("event") == "spawn"}
+    # FIX (coordinator): re-specs are versioned spawns of the same task; report first + total spec size.
+    spec_v = collections.defaultdict(list)
+    for e in L:
+        if e.get("src") == "orchestrator" and e.get("event") == "spawn": spec_v[e["task_id"]].append(e.get("spec_chars") or 0)
+    spec_chars = {k: (f"{v[0]}" if len(v) == 1 else f"{v[0]} (+{sum(v[1:])} in {len(v)-1} re-spec)") for k, v in spec_v.items()}
     for k, tk in tasks.items():
         o.append(f"| {k} | {tk.get('spawns')} | {tk.get('status')} | {tk.get('model')} | {tk.get('spec')} | {spec_chars.get(k)} | {tk.get('reported_tokens')} | {tk.get('reported_tools')} | {(tk.get('reported_ms') or 0)/1000:.0f} |")
     # reconciliation
