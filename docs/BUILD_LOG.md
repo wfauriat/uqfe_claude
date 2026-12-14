@@ -16,3 +16,17 @@ velocity), cylinder centre (0.2, 0.2), D = 0.1, do-nothing outflow ν∂ₙu −
 Schäfer & Turek (1996), Notes Numer. Fluid Mech. 52, 547–566, Table 4 (as reproduced in SPEC §3), and are
 consistent with the Nabh values and with the FEATFLOW Q2/P1disc 2D-2 results (St ≈ 0.3019,
 C_L,max ≈ 0.986, C_D,max ≈ 3.22).
+
+## G1 — wave 1 (T01–T05, five parallel Sonnet workers)
+* T01 mesh: O-grid rings + size-field (DistMesh-style) points + Delaunay; levels 0/1/2 =
+  2833/8212/26158 triangles; topology-preserving morphing by 1/area-weighted P1 Laplace extension
+  in 4 increments. Coordinator fixed a bug in `triangle_min_angle` (returned the supplement).
+* T02 FE: Taylor–Hood P2/P1, isoparametric; measured orders P2 Poisson 3/2, Stokes u 3/2, p 2;
+  disk: straight-sided L2 order 2.03 vs isoparametric 3.04. Note: a straight-sided test with exact
+  data on chords also gives order 3, so the test uses data vanishing on the true circle.
+* T03 uqkit core: spaces, hashing, DOE, Dataset, resumable process-pool Study.
+* T04 surrogates: weighted POD, GP (universal kriging, closed-form LOO), PCE (LS/OMP), field
+  surrogate, CV/learning curves.
+* T05 SA/calibration: Sobol (Saltelli/Jansen + bootstrap), Morris, Laplace, adaptive Metropolis,
+  affine-invariant ensemble, tempered SMC, R̂/ESS, coverage.
+* Gate G1 passed: 98 fast tests in 14.5 s, ruff clean.
