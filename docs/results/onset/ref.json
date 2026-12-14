@@ -1,0 +1,32 @@
+{
+ "level0": {
+  "id": "center",
+  "radius": 0.05,
+  "yc": 0.2,
+  "inflow_asym": 0.0,
+  "aspect": 1.0,
+  "angle": 0.0,
+  "level": 0,
+  "Re_c": 48.98000976312035,
+  "St_c": 0.267713001204819,
+  "extent_ratio": 1.0,
+  "Re_c_actual_extent": 48.98000976312035,
+  "status": "ok",
+  "wall_time": 60.748338219998914
+ },
+ "level1": {
+  "id": "center",
+  "radius": 0.05,
+  "yc": 0.2,
+  "inflow_asym": 0.0,
+  "aspect": 1.0,
+  "angle": 0.0,
+  "level": 1,
+  "Re_c": 48.99378546665122,
+  "St_c": 0.268192966064943,
+  "extent_ratio": 1.0,
+  "Re_c_actual_extent": 48.99378546665122,
+  "status": "ok",
+  "wall_time": 431.24842618799994
+ }
+}

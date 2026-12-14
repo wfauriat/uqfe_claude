@@ -1,0 +1,2 @@
+[Re-spec v2, delivered by SendMessage mid-run]
+Extra item: fit a cheap interpolant of Re_c(radius, yc, inflow_asym) from the level-0 map. By MC over the steady-study box (U_max LogU(0.2,0.4), nu LogU(0.7e-3,1.4e-3), asym U(-0.2,0.2), radius U(0.04,0.06), yc U(0.18,0.22)), estimate the fraction with Re > Re_c(geometry) and which corner it is. Report it in ONSET.md: those samples are steady solutions on an unstable branch. Use 1-2 processes.

@@ -271,7 +271,7 @@ are not used as learning targets. What the surrogates can learn from them: (see 
 
 | question | where decided |
 |---|---|
-| Q4 shedding onset across the box and how the regimes are handled | (see STUDY_UNSTEADY.md / ONSET.md) |
+| Q4 shedding onset across the box and how the regimes are handled | Linear stability (`ufe.ns.stability`, ARPACK shift-invert on the Newton Jacobian): Re_c = 48.98 (level 0) / 48.99 (level 1) for the reference geometry, St_c = 0.268, confirmed by unsteady runs (Re 44 decays, 52/58 saturate; amplitude fit gives 48.7). Over the 5-D geometry/inflow box Re_c ranges 36.6–76.3 (aspect ratio dominates, then radius). Regimes are kept apart: steady study Re ≤ 38 (0 of 4·10⁵ MC draws of its box above Re_c, margin ≈ 6 Re units); periodic study Re ≥ 100 recommended (1.25 × max Re_c). See ONSET.md. |
 | Q5 run length for converged statistics | (see STUDY_UNSTEADY.md / ONSET.md) |
 | Q6 output representations of the periodic regime that surrogates learn | (see STUDY_UNSTEADY.md / ONSET.md) |
 | Q7 which surrogate for which output, runs needed | (see STUDY_STEADY.md, STUDY_UNSTEADY.md) |
