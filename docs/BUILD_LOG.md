@@ -98,3 +98,10 @@ synthetic known answers) was already met in G1–G2 and is unaffected. Estimated
   against the real RunnerPool without API mismatches. Back-end additions: `run_unsteady(progress=...)`,
   `Study.run(should_stop=...)`, `CylinderModel.progress` (defaults unchanged, tested).
 * T17 (polish + screenshots + WORKBENCH.md) running.
+* T11 finished: box Re 80–140, inflow_asym ±0.2, radius 0.04–0.06, yc 0.18–0.22 (Re/Re_c ≥ 1.45 for
+  these circular geometries, so Re = 80 was kept instead of the 100 recommended for the full 5-D box);
+  160 level-0 runs, 0 failures; GP test Q² ≥ 0.9994 for scalars and fields; phase hazard shown
+  (instantaneous C_L / v' Q² ≈ 0); calibration against level-1 truths with a level-0→1 bias term
+  (+0.6–5.3 %); coverage over 10 truths consistent with nominal (wide binomial CIs).
+* Gate G4 passed. Remaining issue noted by T11: the unsteady CylinderModel stores the per-step
+  history in `info` (~1 MB JSON per run in Study directories).

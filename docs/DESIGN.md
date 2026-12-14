@@ -272,10 +272,10 @@ are not used as learning targets. What the surrogates can learn from them: (see 
 | question | where decided |
 |---|---|
 | Q4 shedding onset across the box and how the regimes are handled | Linear stability (`ufe.ns.stability`, ARPACK shift-invert on the Newton Jacobian): Re_c = 48.98 (level 0) / 48.99 (level 1) for the reference geometry, St_c = 0.268, confirmed by unsteady runs (Re 44 decays, 52/58 saturate; amplitude fit gives 48.7). Over the 5-D geometry/inflow box Re_c ranges 36.6–76.3 (aspect ratio dominates, then radius). Regimes are kept apart: steady study Re ≤ 38 (0 of 4·10⁵ MC draws of its box above Re_c, margin ≈ 6 Re units); periodic study Re ≥ 100 recommended (1.25 × max Re_c). See ONSET.md. |
-| Q5 run length for converged statistics | (see STUDY_UNSTEADY.md / ONSET.md) |
-| Q6 output representations of the periodic regime that surrogates learn | (see STUDY_UNSTEADY.md / ONSET.md) |
-| Q7 which surrogate for which output, runs needed | (see STUDY_STEADY.md, STUDY_UNSTEADY.md) |
-| Q8 observables that make the calibration identifiable | (see STUDY_STEADY.md, STUDY_UNSTEADY.md) |
+| Q5 run length for converged statistics | Run from the Stokes start until cycle detection on C_L reports a periodic state (period/amplitude change < 1e-3 over 4 cycles; t ≈ 4–5 at Re 100), then measure K = 4 periods. K = 4 vs K = 8 differ by < 4e-4 (scalars) and < 5e-3 (fields) on box corners; runs to t = 30 confirm the limit cycle. Level-0 cost 110–140 s idle (≈ 310 s under load). See STUDY_UNSTEADY.md. |
+| Q6 output representations of the periodic regime that surrogates learn | Phase-independent ones: St, mean/amplitude/RMS of forces, time-mean and RMS fields, first-harmonic amplitude (test Q² ≥ 0.999). Instantaneous quantities at a fixed time are not learnable (Q² ≈ 0 for C_L(t*) and v'(t*); the phase spreads over ~28 cycles across the box). See STUDY_UNSTEADY.md. |
+| Q7 which surrogate for which output, runs needed | GP (Matérn 5/2 ARD) is the default for scalars and POD modes; PCE is equally good in the steady regime; quadratic regression saturates (Q² 0.985–0.9995). Steady: n = 128–256 gives Q² > 0.9999. Periodic: n = 128 gives test Q² ≥ 0.9994 (C_D_amp hardest). |
+| Q8 observables that make the calibration identifiable | Dimensionless outputs only constrain Re, so C_D alone leaves U_max/ν degenerate; dimensional Δp (∝ U²) breaks it (steady study). Periodic: St + C_D_mean + C_L_amp + dp_mean identify Re (±0.4 %) and radius (±0.4 %); inflow asymmetry is not identified. A discretisation-bias term (level 0 → level 1, +0.6 to +5.3 %) is required for correct posteriors. |
 
 For the steady regime the answers to Q7 and Q8 are in `docs/STUDY_STEADY.md` (n = 128–256 gives Q² > 0.9999
 for every scalar and field; C_D alone does not identify `U_max` and `ν` separately, adding Δp and L_a does).
