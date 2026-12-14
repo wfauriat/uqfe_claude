@@ -59,3 +59,10 @@ C_L,max ≈ 0.986, C_D,max ≈ 3.22).
   workers were told to export single-thread BLAS env vars. Lesson: `uqkit.study` sets threads in
   the worker initialiser, but scripts that fit surrogates in the parent still need the env vars.
 * Gate G3 passed.
+
+## G4 compute dial-down (user request, mid-run)
+T11 re-scoped while running: the 192-point Sobol training sequence is split into 128 train and
+64 held-out test points (no separate test campaign); Morris screening on the best surrogate with a
+small solver spot-check; level-1 calibration truths capped at the 12 already queued (coverage
+reported with binomial uncertainty). Verification acceptance (DFG intervals, convergence orders,
+synthetic known answers) was already met in G1–G2 and is unaffected. Estimated saving 30–45 min.
