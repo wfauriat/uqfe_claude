@@ -1,0 +1,216 @@
+"""DFG 2D-2 (Re = 100, periodic shedding) verification driver -> docs/verification/dfg_2d2.md.
+
+Usage::
+
+    uv run python scripts/dfg_2d2.py run --level 1 --dt 0.005     # one run, JSON into RUNS_DIR
+    uv run python scripts/dfg_2d2.py tg                           # Taylor-Green temporal order
+    uv run python scripts/dfg_2d2.py cost                         # per-step cost, levels 0-2
+    uv run python scripts/dfg_2d2.py report                       # assemble the markdown report
+
+Reference: Schaefer & Turek (1996) intervals C_D,max in [3.22, 3.24], C_L,max in [0.99, 1.01],
+St in [0.295, 0.305], dp in [2.46, 2.50]; FEATFLOW Q2/P1 level 6, dt = 1/200: C_D,max 3.2200,
+C_L,max 0.9859, St 0.30188 (Schaefer & Turek 1996; featflow.de benchmark pages).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+RUNS_DIR = ROOT / "docs" / "verification" / "dfg_2d2_runs"
+REPORT = ROOT / "docs" / "verification" / "dfg_2d2.md"
+INTERVALS = {
+    "C_D_max": (3.22, 3.24),
+    "C_L_max": (0.99, 1.01),
+    "St": (0.295, 0.305),
+    "dp_half": (2.46, 2.50),
+}
+FEATFLOW = {"C_D_max": 3.2200, "C_L_max": 0.9859, "St": 0.30188}
+
+
+def cmd_run(args) -> None:
+    from ufe.dfg.case import CASE_2D2
+    from ufe.dfg.unsteady import run_unsteady
+
+    extra = {}
+    if args.solver:
+        extra["solver"] = args.solver
+    cfg = CASE_2D2.replace(level=args.level, dt=args.dt, extra=extra)
+    t0 = time.perf_counter()
+    r = run_unsteady(cfg)
+    wall = time.perf_counter() - t0
+    info = {k: v for k, v in r.info.items() if k not in ("history", "_state")}
+    out = {
+        "level": args.level,
+        "dt": args.dt,
+        "status": r.status.name,
+        "wall": wall,
+        "scalars": r.scalars,
+        "info": info,
+    }
+    RUNS_DIR.mkdir(parents=True, exist_ok=True)
+    tag = f"L{args.level}_dt{args.dt:g}"
+    (RUNS_DIR / f"{tag}.json").write_text(json.dumps(out, indent=1, default=float))
+    h = r.info.get("history")
+    if h is not None:
+        np.savez_compressed(RUNS_DIR / f"{tag}_hist.npz", **h)
+    print(tag, r.status.name, f"{wall:.1f}s", r.scalars)
+
+
+def cmd_tg(_args) -> None:
+    from ufe.fem import norms
+    from ufe.fem.space import P1Space, P2Space
+    from ufe.mesh.simple import unit_square
+    from ufe.ns.unsteady import UnsteadyNS, taylor_green
+
+    nu, T, n = 0.2, 1.0, 32
+    m = unit_square(n)
+    V = P2Space(m)
+    Q = P1Space(V)
+    ue, pe = taylor_green(nu)
+    bc = {tag: (lambda x, y, t: ue(x, y, t)) for tag in m.tag_names}
+    rows = []
+    for K in (4, 8, 16, 32, 64):
+        ns = UnsteadyNS(V, Q, nu, T / K, bc, time_dependent_bc=True)
+        ux, uy = ue(V.nodes[:, 0], V.nodes[:, 1], 0.0)
+        s = ns.initial_state(np.concatenate([ux, uy]), pe(Q.nodes[:, 0], Q.nodes[:, 1], 0.0))
+        for _ in range(K):
+            s = ns.step(s)
+        N = V.ndofs
+        ex = norms.l2_error(V, s.u[:N], lambda x, y: ue(x, y, T)[0])
+        ey = norms.l2_error(V, s.u[N:], lambda x, y: ue(x, y, T)[1])
+        ep = norms.l2_error(Q, s.p, lambda x, y: pe(x, y, T))
+        rows.append({"K": K, "dt": T / K, "err_u": float(np.hypot(ex, ey)), "err_p": float(ep)})
+    RUNS_DIR.mkdir(parents=True, exist_ok=True)
+    (RUNS_DIR / "taylor_green.json").write_text(
+        json.dumps({"nu": nu, "T": T, "mesh_n": n, "rows": rows}, indent=1)
+    )
+    print(rows)
+
+
+def cmd_cost(args) -> None:
+    """Per-step CPU cost (assembly + solve) over the first steps from the Stokes state."""
+    from ufe.dfg.case import CASE_2D2
+    from ufe.dfg.unsteady import run_unsteady
+
+    rows = []
+    for level, dt, nsteps in ((0, 0.01, 400), (1, 0.005, 300), (2, 0.0025, 120)):
+        for solver in ("lu", "gmres"):
+            if solver == "lu" and level == 2 and not args.lu2:
+                continue
+            cfg = CASE_2D2.replace(level=level, dt=dt, t_end=nsteps * dt, extra={"solver": solver})
+            r = run_unsteady(cfg)
+            rows.append(
+                {
+                    "level": level,
+                    "dt": dt,
+                    "solver": solver,
+                    "n_steps": r.info["n_steps"],
+                    "cpu_per_step": r.info["time_per_step"],
+                    "n_factor": r.info["n_factor"],
+                    "gmres_iter": r.info["n_gmres_iter"],
+                    "wall": r.info["wall_time"],
+                }
+            )
+            print(rows[-1], flush=True)
+    RUNS_DIR.mkdir(parents=True, exist_ok=True)
+    (RUNS_DIR / "cost.json").write_text(json.dumps(rows, indent=1))
+
+
+def _fmt(v, nd=4):
+    return f"{v:.{nd}f}"
+
+
+def cmd_report(_args) -> None:
+    runs = sorted(
+        (json.loads(p.read_text()) for p in RUNS_DIR.glob("L*_dt*.json")),
+        key=lambda d: (d["level"], -d["dt"]),
+    )
+    L = ["# DFG 2D-2 (Re = 100) verification: unsteady Navier-Stokes, BDF2 / Taylor-Hood\n"]
+    L.append(
+        "Generated by `scripts/dfg_2d2.py report`. Solver: `ufe.ns.unsteady` (BDF2, semi-implicit "
+        "Oseen, GMRES with reused LU), driver `ufe.dfg.unsteady`. Start: Stokes solution, "
+        "periodic state detected on C_L (4 cycles, 1e-3), statistics over K = 4 periods.\n"
+    )
+    tgp = RUNS_DIR / "taylor_green.json"
+    if tgp.exists():
+        tg = json.loads(tgp.read_text())
+        L.append(
+            f"## Taylor-Green temporal order (nu = {tg['nu']}, T = {tg['T']}, "
+            f"{tg['mesh_n']}x{tg['mesh_n']} P2/P1 mesh)\n"
+        )
+        L.append("| steps | dt | L2 err u | order | L2 err p |\n|---|---|---|---|---|")
+        prev = None
+        for r in tg["rows"]:
+            o = "" if prev is None else f"{np.log2(prev / r['err_u']):.2f}"
+            L.append(f"| {r['K']} | {r['dt']:.5f} | {r['err_u']:.3e} | {o} | {r['err_p']:.3e} |")
+            prev = r["err_u"]
+        L.append("")
+    cp = RUNS_DIR / "cost.json"
+    if cp.exists():
+        L.append("## Per-step cost (CPU s per step, early transient from the Stokes start)\n")
+        L.append(
+            "| level | dt | solver | steps | CPU s/step | LU factorisations | GMRES iters |"
+            "\n|---|---|---|---|---|---|---|"
+        )
+        for r in json.loads(cp.read_text()):
+            L.append(
+                f"| {r['level']} | {r['dt']:g} | {r['solver']} | {r['n_steps']} | "
+                f"{r['cpu_per_step']:.4f} | {r['n_factor']} | {r['gmres_iter']} |"
+            )
+        L.append("")
+    L.append("## DFG 2D-2 results\n")
+    L.append(
+        "Schaefer-Turek intervals: C_D,max [3.22, 3.24], C_L,max [0.99, 1.01], "
+        "St [0.295, 0.305], dp [2.46, 2.50]; FEATFLOW Q2/P1 level 6 (dt=1/200): "
+        "3.2200 / 0.9859 / 0.30188.\n"
+    )
+    L.append(
+        "| level | dt | status | C_D,max | C_L,max | St | dp(half) | C_D,mean | C_L,rms "
+        "| t_periodic | steps | wall [s] | CPU s/step |\n" + "|---" * 13 + "|"
+    )
+    for d in runs:
+        s, i = d["scalars"], d["info"]
+        if not s:
+            L.append(f"| {d['level']} | {d['dt']:g} | {d['status']} |" + " |" * 10)
+            continue
+
+        def mark(k, s=s):
+            lo, hi = INTERVALS[k]
+            return _fmt(s[k], 5 if k == "St" else 4) + ("" if lo <= s[k] <= hi else " (x)")
+
+        L.append(
+            f"| {d['level']} | {d['dt']:g} | {d['status']} | {mark('C_D_max')} | "
+            f"{mark('C_L_max')} | {mark('St')} | {mark('dp_half')} | {_fmt(s['C_D_mean'])} | "
+            f"{_fmt(s['C_L_rms'])} | {s['t_periodic']:.2f} | {i['n_steps']} | "
+            f"{d['wall']:.0f} | {i['time_per_step']:.4f} |"
+        )
+    L.append("\n(x) = outside the Schaefer-Turek interval.\n")
+    REPORT.write_text("\n".join(L) + "\n")
+    print("wrote", REPORT)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run")
+    r.add_argument("--level", type=int, required=True)
+    r.add_argument("--dt", type=float, required=True)
+    r.add_argument("--solver", default="")
+    r.set_defaults(fn=cmd_run)
+    sub.add_parser("tg").set_defaults(fn=cmd_tg)
+    c = sub.add_parser("cost")
+    c.add_argument("--lu2", action="store_true")
+    c.set_defaults(fn=cmd_cost)
+    sub.add_parser("report").set_defaults(fn=cmd_report)
+    a = ap.parse_args()
+    a.fn(a)
+
+
+if __name__ == "__main__":
+    main()

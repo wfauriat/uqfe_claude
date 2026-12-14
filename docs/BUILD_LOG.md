@@ -30,3 +30,14 @@ C_L,max ≈ 0.986, C_D,max ≈ 3.22).
 * T05 SA/calibration: Sobol (Saltelli/Jansen + bootstrap), Morris, Laplace, adaptive Metropolis,
   affine-invariant ensemble, tempered SMC, R̂/ESS, coverage.
 * Gate G1 passed: 98 fast tests in 14.5 s, ruff clean.
+
+## G2 — solvers and DFG benchmark (T06, T07, in parallel)
+* T06 steady: Picard → Newton (quadratic), volume-form forces; Kovasznay orders u 3/2, p 2;
+  2D-1 inside all intervals on levels 0, 1, 2 (level 2: C_D 5.57952, rel. err 2e-6 vs Nabh).
+* T07 unsteady: BDF2 semi-implicit (extrapolated convection), GMRES preconditioned by a reused LU
+  (refreshed on schedule / when GMRES > 6 its) — 0.12 s/step on level 0 vs 0.19 s with fresh LU.
+  Taylor–Green temporal order → 2.01. 2D-2 on level 2 inside all intervals at dt = 1/200 and 1/400;
+  level 1 dt = 1/400 has C_L,max = 0.9898 (just below 0.99); level 0 is the campaign level
+  (C_L,max −3 %, others within 1 %). Restart from checkpoints bit-identical.
+* Issue: T07's fast tests take ~15 s unloaded / 37 s under load (restart test 19 s).
+* Gate G2 passed (sensitivity + calibration verified on synthetic data in G1/T05).

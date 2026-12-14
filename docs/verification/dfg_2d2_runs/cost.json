@@ -1,0 +1,52 @@
+[
+ {
+  "level": 0,
+  "dt": 0.01,
+  "solver": "lu",
+  "n_steps": 400,
+  "cpu_per_step": 0.19433151646750024,
+  "n_factor": 400,
+  "gmres_iter": 0,
+  "wall": 95.38487970900042
+ },
+ {
+  "level": 0,
+  "dt": 0.01,
+  "solver": "gmres",
+  "n_steps": 400,
+  "cpu_per_step": 0.12054487162499913,
+  "n_factor": 128,
+  "gmres_iter": 1618,
+  "wall": 58.001850754999396
+ },
+ {
+  "level": 1,
+  "dt": 0.005,
+  "solver": "lu",
+  "n_steps": 300,
+  "cpu_per_step": 1.054656446406666,
+  "n_factor": 300,
+  "gmres_iter": 0,
+  "wall": 352.425974754
+ },
+ {
+  "level": 1,
+  "dt": 0.005,
+  "solver": "gmres",
+  "n_steps": 300,
+  "cpu_per_step": 0.20510719035999822,
+  "n_factor": 36,
+  "gmres_iter": 1147,
+  "wall": 64.03701327199997
+ },
+ {
+  "level": 2,
+  "dt": 0.0025,
+  "solver": "gmres",
+  "n_steps": 120,
+  "cpu_per_step": 1.6489008921333266,
+  "n_factor": 7,
+  "gmres_iter": 281,
+  "wall": 218.25302990799992
+ }
+]
