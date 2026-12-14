@@ -32,7 +32,10 @@ class MplCanvas(QWidget):
 
     def draw_with(self, fn: Callable[[Figure], Any]) -> Any:
         """Clear the figure, let ``fn(fig)`` draw into it, and repaint. Returns fn's result."""
-        self.figure.clear()
+        try:
+            self.figure.clear()  # clears the toolbar history: fails once Qt deleted the widget
+        except RuntimeError:
+            return None
         try:
             out = fn(self.figure)
         finally:

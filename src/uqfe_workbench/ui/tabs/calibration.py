@@ -212,10 +212,7 @@ class CalibrationTab(QWidget):
         QHBoxLayout(self).addWidget(split)
 
         self._load_default_settings(self.engine_box.currentText())
-        try:
-            project.subscribe(self._on_project)
-        except Exception:  # noqa: BLE001 - frozen stub may not implement it yet
-            pass
+        project.subscribe(self._on_project)
         self.refresh()
 
     # ---------------------------------------------------------------- project plumbing
@@ -562,11 +559,21 @@ class CalibrationTab(QWidget):
             self.status.setText("nothing to save: run a calibration first")
             return
         name = self.name_edit.text().strip() or "calibration"
-        self.project.calibrations[name] = svc.calibration_record(
-            name, self.model, self.result, self.coverage
-        )
+        context = None
         try:
-            self.project.notify("calibration")
-        except Exception:  # noqa: BLE001
-            pass
+            assignment = self._assignment(self.model.obs.names)
+            fs = self.field_box.currentText()
+            fs = None if fs in ("", "(none)") else fs
+            used = {a[0] for a in assignment.values()} | ({fs} if fs else set())
+            specs = {n: self.project.surrogates[n]["spec"] for n in used}
+            context = {
+                "space": self.project.space, "assignment": assignment, "specs": specs,
+                "field_surrogate": fs,
+            }  # fmt: skip
+        except Exception:  # noqa: BLE001 - records without a refit spec: no exported script
+            context = None
+        self.project.calibrations[name] = svc.calibration_record(
+            name, self.model, self.result, self.coverage, context
+        )
+        self.project.notify("calibration")
         self.status.setText(f"saved calibration {name!r}")

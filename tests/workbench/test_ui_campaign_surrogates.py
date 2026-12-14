@@ -1,9 +1,9 @@
-"""Campaign and Surrogates tab tests (offscreen Qt). The 2-run campaign goes through the real
-``RunnerPool`` when it is implemented, else through a minimal in-process fake."""
+"""Campaign and Surrogates tab tests (offscreen Qt). The 2-run campaign goes through the shared
+session ``RunnerPool`` (conftest)."""
 
 from __future__ import annotations
 
-import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -13,78 +13,17 @@ pytest.importorskip("pytestqt")
 pytestmark = pytest.mark.gui
 
 from uqfe_workbench.services.project import Project  # noqa: E402
-from uqfe_workbench.services.runners import Event, JobInfo  # noqa: E402
 from uqfe_workbench.ui.jobs import RunnerBridge  # noqa: E402
 from uqfe_workbench.ui.tabs.campaign import CampaignTab  # noqa: E402
 from uqfe_workbench.ui.tabs.surrogates import SurrogatesTab  # noqa: E402
 
 
-class MiniPool:
-    """In-process stand-in: a campaign writes Study-like run files immediately."""
-
-    def __init__(self, n: int = 2) -> None:
-        self.n, self._events, self._jobs, self.calls = n, [], {}, []
-
-    @property
-    def n_runners(self) -> int:
-        return self.n
-
-    def set_n_runners(self, n: int) -> None:
-        self.n = n
-
-    def submit_campaign(self, params_list, level, mode, directory, extra=None, name=""):
-        from pathlib import Path
-
-        runs = Path(directory) / "runs"
-        runs.mkdir(parents=True, exist_ok=True)
-        jid = f"job{len(self._jobs)}"
-        for i, p in enumerate(params_list):
-            np.savez(runs / f"r{i}.npz", status=np.int64(0), s__Re=p["Re"], s__C_D=2.0 + i)
-            (runs / f"r{i}.json").write_text(json.dumps({"config_hash": f"h{i}", "wall_time": 1.0}))
-        n = len(params_list)
-        info = JobInfo(jid, "campaign", name, "done", 1.0, n, n)
-        self._jobs[jid] = info
-        self.calls.append((params_list, level, mode, directory))
-        self._events += [Event(jid, "status", info), Event(jid, "result", directory)]
-        return jid
-
-    def submit_single(self, *a, **k):
-        raise NotImplementedError
-
-    def cancel(self, job_id):
-        pass
-
-    def jobs(self):
-        return list(self._jobs.values())
-
-    def poll(self):
-        ev, self._events = self._events, []
-        return ev
-
-    def result(self, job_id):
-        return None
-
-    def shutdown(self, wait=False):
-        pass
-
-
-def _pool():
-    from uqfe_workbench.services.runners import RunnerPool
-
-    try:
-        return RunnerPool(2), True
-    except NotImplementedError:
-        return MiniPool(2), False
-
-
 @pytest.fixture
-def bridge(qtbot):
-    pool, real = _pool()
-    b = RunnerBridge(pool, interval_ms=50)
-    b.is_real = real
+def bridge(qtbot, borrowed_pool):
+    b = RunnerBridge(borrowed_pool, interval_ms=50)
+    b.is_real = True
     yield b
     b.stop()
-    pool.shutdown(False)
 
 
 def test_tabs_build_and_generate_design(qtbot, bridge):
@@ -179,7 +118,42 @@ def test_surrogate_fit_in_background(qtbot, bridge, tmp_path):
     qtbot.waitUntil(lambda: "evaluations" in sur.sens_label.text(), timeout=60_000)
     assert len(sur.sens_canvas.figure.axes) == 1
     sur.save_to_project()
-    assert "surrogate1" in project.surrogates and project.surrogates["surrogate1"]["scalar"]
+    rec = project.surrogates["surrogate1"]
+    assert rec["kind"] == "scalar" and rec["inputs"] == ["a", "b", "c"] and rec["outputs"] == ["y"]
+    assert rec["dataset"].endswith("toy.npz") and callable(rec["model"].predict)
+    _calibrate_with_stored_surrogate(qtbot, project)
+
+
+def _calibrate_with_stored_surrogate(qtbot, project):
+    """A surrogate fitted in the Surrogates tab is selectable and usable in Calibration, and the
+    exported calibration script (refit + engine) compiles and runs."""
+    import runpy
+
+    from uqfe_workbench.ui.tabs.calibration import CalibrationTab
+    from uqkit.space import Parameter, ParameterSpace, Uniform
+
+    project.space = ParameterSpace([Parameter(n, Uniform(0, 1)) for n in "abc"]).to_dict()
+    cal = CalibrationTab(project, None)  # created after the save: subscribes to "surrogate"
+    qtbot.addWidget(cal)
+    cal.add_obs_row("y", 0.8, 0.05)
+    box = cal.obs_table.cellWidget(0, 3)
+    assert [box.itemText(i) for i in range(box.count())] == ["surrogate1"]
+    for i in range(cal.par_table.rowCount()):  # calibrate a and b, fix c
+        cal._chk(i).setChecked(cal.par_table.item(i, 0).text() in ("a", "b"))
+    cal.settings_edit.setPlainText("{'n_starts': 2, 'seed': 0}")
+    cal.run()
+    qtbot.waitUntil(lambda: not cal._busy, timeout=60_000)
+    assert cal.result is not None and cal.result.engine == "laplace", cal.status.text()
+    cal.name_edit.setText("c1")
+    cal.save_to_project()
+    src = project.export_script("calibration", "c1")
+    compile(src, "calibration_script", "exec")
+    sur_src = project.export_script("surrogate", "surrogate1")
+    compile(sur_src, "surrogate_script", "exec")
+    for text in (sur_src, src):
+        f = Path(project.datasets["toy"]).parent / "script.py"
+        f.write_text(text)
+        runpy.run_path(str(f), run_name="__main__")
 
 
 def test_field_surrogate_tab(qtbot, bridge):
@@ -210,4 +184,4 @@ def test_field_surrogate_tab(qtbot, bridge):
     sur.std_check.setChecked(True)
     assert len(sur.pred_canvas.figure.axes) >= 4  # mean + std maps with colour bars
     sur.run_sobol_map()
-    qtbot.waitUntil(lambda: "maps" in sur.sens_label.text(), timeout=60_000)
+    qtbot.waitUntil(lambda: "total Sobol" in sur.sens_label.text(), timeout=60_000)

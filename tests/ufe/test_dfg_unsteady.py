@@ -119,3 +119,48 @@ def test_progress_callback():
     # default behaviour unchanged: no callback, same result
     res2 = run_unsteady(_short_cfg())
     assert res2.info["history"]["C_D"][-1] == res.info["history"]["C_D"][-1]
+
+
+# ---- opt-in field snapshots -------------------------------------------------------------------
+def test_snapshots_uniform_and_default_off_identical():
+    ref = run_unsteady(_short_cfg())
+    assert "snapshots" not in ref.info
+    res = run_unsteady(_short_cfg(snapshots={"mode": "uniform", "n": 5}))
+    for k in ("t", "C_D", "C_L", "dp"):  # the solution itself is unaffected
+        assert np.array_equal(ref.info["history"][k], res.info["history"][k])
+    sn = res.info["snapshots"]
+    n = len(sn["t"])
+    assert 2 <= n <= 5 and sn["mode"] == "uniform"
+    assert sn["u"].dtype == np.float32 and sn["u"].shape[0] == n == sn["p"].shape[0]
+    assert 0 < sn["t"][0] < sn["t"][-1] <= 0.3 + 1e-12 and sn["t"][-1] > 0.2  # spans the run
+    assert np.all(np.diff(sn["t"]) > 0)
+
+
+def test_snapshots_restart_is_bit_identical(tmp_path):
+    cfg = _short_cfg(snapshots={"mode": "uniform", "n": 3})  # thinning (stride doubling) kicks in
+    ref = run_unsteady(cfg, _keep_state=True)
+    with pytest.raises(RunInterrupted):
+        run_unsteady(cfg, tmp_path, _interrupt_at=12)
+    res = run_unsteady(cfg, tmp_path, _keep_state=True)
+    assert res.info["resumed"]
+    for k, v in ref.info["_state"].items():
+        assert np.array_equal(v, res.info["_state"][k], equal_nan=True), k
+    for k in ("t", "u", "p"):
+        assert np.array_equal(ref.info["snapshots"][k], res.info["snapshots"][k])
+    assert "snap_u" in ref.info["_state"]
+
+
+def test_snapshots_period_spans_last_period():
+    n = 12
+    cfg = CASE_2D2.replace(
+        level=0, dt=0.01, t_end=12.0,
+        extra={"K": 1, "n_cyc": 2, "tol_T": 0.5, "tol_A": 0.9, "amp_min": 0.0, "perturb": 0.2,
+               "snapshots": {"mode": "period", "n": n}},
+    )  # fmt: skip
+    res = run_unsteady(cfg)
+    assert res.status == RunStatus.OK
+    sn, T = res.info["snapshots"], res.info["period"]
+    assert sn["mode"] == "period" and len(sn["t"]) == n
+    # one period minus one frame spacing (loose tolerances: detected vs measured period differ)
+    assert sn["t"][-1] - sn["t"][0] == pytest.approx(T * (1 - 1 / n), rel=0.15)
+    assert sn["t"][-1] <= res.info["t_final"] + 1e-12 and sn["t"][-1] > res.info["t_final"] - T

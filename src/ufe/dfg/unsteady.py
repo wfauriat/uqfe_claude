@@ -17,6 +17,14 @@ NOT_CONVERGED if the measurement window is not complete.
 Time-mean fields ``u_x_mean, u_y_mean`` (P2 nodes), ``p_mean`` (P1), RMS fluctuations ``u_rms``
 (sqrt of mean |u - mean|^2) and ``p_rms``, and the first-harmonic amplitude of v,
 ``v_h1_amp = 2 |sum_j v_j exp(-i w t_j)| / n`` over the window (``w = 2 pi K / (n dt)``).
+
+Optional field snapshots (off by default; the run is bit-identical without them):
+``extra["snapshots"] = {"mode": "period" | "uniform", "n": int <= 200, "dtype": "float32"}``.
+``"period"`` stores ``n`` frames evenly spaced in phase over the LAST measured period (a seamless
+loop; ``n`` is capped by the steps per period; only available once the periodic window was found);
+``"uniform"`` stores ``n`` frames evenly spaced over the whole run (a stride-doubling buffer keeps
+the memory at most ``2 n`` frames). Frames (``u`` both components, ``p``) are float32, part of the
+checkpoints, and returned as ``RunResult.info["snapshots"] = {"t", "u", "p", "mode"}``.
 """
 
 from __future__ import annotations
@@ -54,6 +62,69 @@ _ARR = (
 )  # fmt: skip
 
 
+class _Snap:
+    """Snapshot buffer (see module docstring); ``observe`` is called after every step."""
+
+    def __init__(self, mode: str, n: int, dtype: str = "float32"):
+        if mode not in ("period", "uniform"):
+            raise ValueError("snapshots mode must be 'period' or 'uniform'")
+        self.mode, self.n, self.dtype = mode, max(1, min(int(n), 200)), np.dtype(dtype)
+        self.t: list[float] = []
+        self.u: list[np.ndarray] = []
+        self.p: list[np.ndarray] = []
+        self.stride = 1
+        self.targets: set[int] | None = None
+
+    def _add(self, s: State) -> None:
+        self.t.append(float(s.t))
+        self.u.append(s.u.astype(self.dtype))
+        self.p.append(s.p.astype(self.dtype))
+
+    def observe(self, s: State, acc: _Acc, k: int, K: int) -> None:
+        if self.mode == "uniform":
+            if s.step % self.stride == 0:
+                self._add(s)
+                if len(self.t) >= 2 * self.n:  # thin out: keep the frames at multiples of 2 stride
+                    for lst in (self.t, self.u, self.p):
+                        del lst[0::2]
+                    self.stride *= 2
+            return
+        if self.targets is None and acc.win_start >= 0:
+            tp = max(1, int(round(acc.n_m / K)))  # steps in the last measured period
+            ne = min(self.n, tp)
+            j = acc.n_m - tp + (np.arange(ne) * tp) // ne
+            self.targets = {int(acc.win_start + x) for x in j}
+        if self.targets is not None and k in self.targets:
+            self._add(s)
+
+    def result(self, s: State, acc: _Acc) -> dict | None:
+        t, u, p = self.t, self.u, self.p
+        if self.mode == "uniform" and len(t) > self.n:
+            idx = np.unique(np.round(np.linspace(0, len(t) - 1, self.n)).astype(int))
+            t, u, p = [t[i] for i in idx], [u[i] for i in idx], [p[i] for i in idx]
+        if not t and acc.steady:  # steady flow: the one frame is the final state
+            self._add(s)
+            t, u, p = self.t, self.u, self.p
+        if not t:
+            return None
+        return {"t": np.asarray(t), "u": np.stack(u), "p": np.stack(p), "mode": self.mode}
+
+    def pack(self) -> dict:
+        d = self.dtype
+        return {
+            "snap_t": np.array(self.t), "snap_stride": np.int64(self.stride),
+            "snap_u": np.stack(self.u) if self.u else np.zeros((0, 0), d),
+            "snap_p": np.stack(self.p) if self.p else np.zeros((0, 0), d),
+        }  # fmt: skip
+
+    def unpack(self, d: dict) -> None:
+        if "snap_t" not in d:
+            return
+        self.t = d["snap_t"].tolist()
+        self.u, self.p = list(d["snap_u"]), list(d["snap_p"])
+        self.stride = int(d["snap_stride"])
+
+
 class _Acc:
     """Mutable run state beyond the flow fields: histories, peaks, window accumulators."""
 
@@ -77,7 +148,7 @@ class _Acc:
         self.n_acc = 0
 
 
-def _pack(s: State, a: _Acc, extra_int: dict | None = None) -> dict:
+def _pack(s: State, a: _Acc, snap: _Snap | None = None) -> dict:
     d = {
         "u": s.u, "uprev": s.uprev, "p": s.p, "t": np.float64(s.t), "step": np.int64(s.step),
         "t_hist": np.array(a.t_hist), "cd_hist": np.array(a.cd_hist),
@@ -88,6 +159,8 @@ def _pack(s: State, a: _Acc, extra_int: dict | None = None) -> dict:
         "s1u": a.s1u, "s2u": a.s2u, "s1p": a.s1p, "s2p": a.s2p, "hre": a.hre, "him": a.him,
         "n_acc": np.int64(a.n_acc),
     }  # fmt: skip
+    if snap is not None:
+        d.update(snap.pack())
     return d
 
 
@@ -125,6 +198,10 @@ def run_unsteady(
     amp_min = float(ex.get("amp_min", 0.05))
     R = int(ex.get("refactor_every", 20))
     p_every = max(1, int(ex.get("progress_every", progress_every)))
+    sn = ex.get("snapshots")
+    snap = None
+    if sn:
+        snap = _Snap(sn.get("mode", "period"), sn.get("n", 48), sn.get("dtype", "float32"))
     ck_every = max(R, (int(ex.get("checkpoint_every", 500)) // R) * R)
     dt = config.dt if config.dt > 0 else default_dt(config)
     t_cap = config.t_end if config.t_end > 0 else float(ex.get("t_max", 200.0))
@@ -150,6 +227,8 @@ def run_unsteady(
     resumed = ck is not None
     if resumed:
         s, acc = _unpack(ck, N, nq)
+        if snap is not None:
+            snap.unpack(ck)
     else:
         sol = solve_stokes(
             mesh, config.nu, {k: (lambda x, y, f=f: f(x, y)) for k, f in bc0.items()}
@@ -194,18 +273,22 @@ def run_unsteady(
                 _detect(acc, k, dt, K, n_cyc, tol_T, tol_A, amp_min, steady_n, steady_eps)
             if 0 <= acc.win_start <= k < acc.win_start + acc.n_m:
                 _accumulate(acc, s, N, K, k - acc.win_start)
+            if snap is not None:
+                snap.observe(s, acc, k, K)
             if acc.steady or (acc.win_start >= 0 and k + 1 >= acc.win_start + acc.n_m):
                 status = RunStatus.OK
             elif checkpoint_dir is not None and s.step % ck_every == 0:
-                save_checkpoint(checkpoint_dir, chash, _pack(s, acc))
+                save_checkpoint(checkpoint_dir, chash, _pack(s, acc, snap))
     except DivergedError as exc:
         info = _info(ns, s, acc, dt, t_wall0, resumed, N, nq)
         info.update(t_fail=exc.t, step_fail=exc.step, reason=exc.reason, message=str(exc))
         return RunResult(RunStatus.DIVERGED, config, info=info)
     info = _info(ns, s, acc, dt, t_wall0, resumed, N, nq)
     info["message"] = message
+    if snap is not None and (frames := snap.result(s, acc)) is not None:
+        info["snapshots"] = frames
     if _keep_state:
-        info["_state"] = _pack(s, acc)
+        info["_state"] = _pack(s, acc, snap)
     if status != RunStatus.OK:
         return RunResult(status, config, info=info)
     scalars, fields = _finalise(acc, config, N, s)

@@ -97,6 +97,25 @@ class CaseTab(QWidget):
         self.extra_edit.setVisible(False)
         self.extra_group.toggled.connect(self.extra_edit.setVisible)
         self.mesh_check = QCheckBox("Mesh overlay")
+        self.snap_check = QCheckBox("Record snapshots")
+        self.snap_check.setToolTip(
+            "Store field frames (u, p) for the animation in the Results tab (unsteady only)."
+        )
+        self.snap_mode = QComboBox()
+        self.snap_mode.addItems(["period", "uniform"])
+        self.snap_mode.setToolTip(
+            "period: frames over the last measured period (seamless loop); "
+            "uniform: frames over the whole run"
+        )
+        self.snap_n = QSpinBox()
+        self.snap_n.setRange(2, 200)
+        self.snap_n.setValue(48)
+        self.snap_row = QWidget()
+        sr = QHBoxLayout(self.snap_row)
+        sr.setContentsMargins(0, 0, 0, 0)
+        for w in (self.snap_check, self.snap_mode, QLabel("n"), self.snap_n):
+            sr.addWidget(w)
+        sr.addStretch(1)
         self.run_btn = QPushButton("Run")
         self.run_btn.setObjectName("run_btn")
         self.cancel_btn = QPushButton("Cancel")
@@ -119,6 +138,7 @@ class CaseTab(QWidget):
         lv.addLayout(row)
         lv.addWidget(self.form)
         lv.addWidget(self.extra_group)
+        lv.addWidget(self.snap_row)
         lv.addWidget(self.mesh_check)
         btns = QHBoxLayout()
         btns.addWidget(self.run_btn)
@@ -193,7 +213,7 @@ class CaseTab(QWidget):
             "params": self._run_params(),
             "level": self.level,
             "mode": self.mode,
-            "extra": self._extra(),
+            "extra": self._extra_with_snapshots(),
         }
 
     def _extra(self) -> dict[str, Any]:
@@ -205,10 +225,21 @@ class CaseTab(QWidget):
             raise ValueError("solver options must be a dict literal")
         return val
 
+    def _extra_with_snapshots(self) -> dict[str, Any]:
+        ex = dict(self._extra())
+        if self.mode == "unsteady" and self.snap_check.isChecked():
+            ex["snapshots"] = {
+                "mode": self.snap_mode.currentText(),
+                "n": self.snap_n.value(),
+                "dtype": "float32",
+            }
+        return ex
+
     def _on_mode(self, mode: str) -> None:
         names = [n for n in self.form.names() if mode == "unsteady" or n not in UNSTEADY_ONLY]
         self.form.set_enabled_params(names)
         self.cl_plot.setVisible(mode == "unsteady")
+        self.snap_row.setVisible(mode == "unsteady")
         self._on_changed()
 
     def _on_changed(self, *_a: Any) -> None:
@@ -402,8 +433,5 @@ class CaseTab(QWidget):
         )
         self._reset_run_ui()
         for topic in ("case", "run"):
-            try:
-                self.project.notify(topic)
-            except NotImplementedError:
-                pass
+            self.project.notify(topic)
         self.run_finished.emit(run_id)

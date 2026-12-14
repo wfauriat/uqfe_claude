@@ -42,13 +42,6 @@ from uqfe_workbench.ui.widgets.mpl_canvas import MplCanvas
 SLIDER_STEPS = 1000
 
 
-def notify(project: Any, topic: str) -> None:
-    try:
-        project.notify(topic)
-    except NotImplementedError:
-        pass
-
-
 def _table(headers: list[str]) -> QTableWidget:
     t = QTableWidget(0, len(headers))
     t.setHorizontalHeaderLabels(headers)
@@ -102,6 +95,8 @@ class SurrogatesTab(QWidget):
         self._sliders: dict[str, QSlider] = {}
         self._slider_labels: dict[str, QLabel] = {}
         self._busy = False
+        self._ds_path = ""
+        self._space_used = False
 
         left = self._build_left()
         self.views = QTabWidget()
@@ -115,6 +110,7 @@ class SurrogatesTab(QWidget):
         QVBoxLayout(self).addWidget(split)
         bridge.job_result.connect(self._on_job_result)
         self.refresh_datasets()
+        project.subscribe(self._on_project)
 
     # ------------------------------------------------------------------------------- left side
     def _build_left(self) -> QWidget:
@@ -223,6 +219,10 @@ class SurrogatesTab(QWidget):
         lay.addStretch(1)
         return w
 
+    def _on_project(self, topic: str) -> None:
+        if topic == "dataset":
+            self.refresh_datasets()
+
     def refresh_datasets(self) -> None:
         cur = self.ds_box.currentText()
         self.ds_box.clear()
@@ -240,6 +240,7 @@ class SurrogatesTab(QWidget):
 
     def load_dataset(self, name_or_path: str) -> None:
         path = self.project.datasets.get(name_or_path, name_or_path)
+        self._ds_path = str(path)
         self.ds_info.setText(f"loading {path} ...")
         run_in_thread(
             csvc.open_dataset,
@@ -309,6 +310,7 @@ class SurrogatesTab(QWidget):
             names = set(self.ds.param_names)
             if not set(space.names) <= names:
                 space = None
+        self._space_used = space is not None
         self._busy = True
         self.fit_btn.setEnabled(False)
         self.status.setText("fitting ...")
@@ -498,7 +500,7 @@ class SurrogatesTab(QWidget):
         self._sliders.clear()
         self._slider_labels.clear()
         self._box_lo, self._box_hi = {}, {}
-        lo, hi = svc._bounds(ds, names, None)
+        lo, hi = svc.input_bounds(ds, names, None)
         for n, a, b in zip(names, lo, hi, strict=True):
             s = QSlider(Qt.Orientation.Horizontal)
             s.setRange(0, SLIDER_STEPS)
@@ -667,20 +669,22 @@ class SurrogatesTab(QWidget):
 
     # ------------------------------------------------------------------------- persistence
     def save_to_project(self) -> None:
+        """Store the fitted surrogate(s) as project records (format: ``svc.project_records``)."""
         name = self.name_edit.text().strip() or "surrogate"
-        rec = self.frec or self.rec
-        if rec is None:
+        if self.rec is None and self.frec is None:
             return
-        entry: dict[str, Any] = {"scalar": self.rec, "field": self.frec}
-        if self.project.root:
-            for key in ("scalar", "field"):
-                if entry[key] is not None:
-                    p = Path(self.project.root) / "surrogates" / f"{name}_{key}.pkl"
-                    svc.save_surrogate(entry[key], p)
-                    entry[key + "_path"] = str(p)
-        self.project.surrogates[name] = entry
-        notify(self.project, "surrogate")
-        self.status.setText(f"saved '{name}' in the project")
+        space = self.project.space if self._space_used else None
+        recs = svc.project_records(
+            name, self.rec, self.frec, self._ds_path, self.settings().seed, space
+        )
+        for key, record in recs.items():
+            if self.project.root:
+                p = Path(self.project.root) / "surrogates" / f"{key}.pkl"
+                svc.save_surrogate(record["record"], p)
+                record["path"] = str(p)
+            self.project.surrogates[key] = record
+        self.project.notify("surrogate")
+        self.status.setText(f"saved {', '.join(map(repr, recs))} in the project")
 
 
 def _compare_fig(fig: Any, tri: Any, pred: Any, truth: Any) -> None:

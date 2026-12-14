@@ -304,6 +304,8 @@ class RunRecord:
     mode: str = "steady"
     params: dict[str, float] = field(default_factory=dict)  # the user-level inputs
     created: float = field(default_factory=time.time)
+    # opt-in field frames of an unsteady run: {"t" (n,), "u" (n, 2 N_P2), "p" (n, N_P1), "mode"}
+    snapshots: dict[str, Any] | None = None
 
     @property
     def ok(self) -> bool:
@@ -333,6 +335,8 @@ class RunRecord:
         }  # fmt: skip
         arrays = {f"f__{k}": np.asarray(v) for k, v in self.fields.items()}
         arrays.update({f"h__{k}": np.asarray(v) for k, v in self.histories.items()})
+        if self.snapshots:
+            arrays.update({f"s__{k}": np.asarray(v) for k, v in self.snapshots.items()})
         (d / f"{rid}.json").write_text(json.dumps(meta, indent=1))
         np.savez_compressed(d / f"{rid}.npz", **arrays)
         return d / f"{rid}.json"
@@ -344,10 +348,13 @@ class RunRecord:
         with np.load(d / f"{run_id}.npz") as z:
             flds = {k[3:]: np.array(z[k]) for k in z.files if k.startswith("f__")}
             hist = {k[3:]: np.array(z[k]) for k in z.files if k.startswith("h__")}
+            snap = {k[3:]: np.array(z[k]) for k in z.files if k.startswith("s__")} or None
+        if snap and "mode" in snap:
+            snap["mode"] = str(snap["mode"])
         return cls(
             meta["config"], meta["config_hash"], int(meta["status"]), meta["scalars"], flds, hist,
             meta["info"], int(meta["level"]), meta["mode"], meta.get("params", {}),
-            meta.get("created", 0.0),
+            meta.get("created", 0.0), snap,
         )  # fmt: skip
 
 
@@ -388,10 +395,11 @@ def run_case(
     res = model(params)
     info = dict(res.info)
     hist = info.pop("history", None) or {}
+    snaps = info.pop("snapshots", None)
     chash = chash or str(info.get("config_hash", ""))
     return RunRecord(
         config=cfg, config_hash=chash, status=int(res.status), scalars=dict(res.scalars),
         fields={k: np.asarray(v) for k, v in res.fields.items()},
         histories={k: np.asarray(v) for k, v in hist.items()}, info=info, level=level, mode=mode,
-        params=params,
+        params=params, snapshots=snaps,
     )  # fmt: skip

@@ -277,10 +277,7 @@ class MainWindow(QMainWindow):
             "calibration",
             "settings",
         ):
-            try:
-                self.project.notify(topic)
-            except NotImplementedError:
-                pass
+            self.project.notify(topic)
 
     def _replace_project(self, new: Project) -> None:
         """Replace the content of the shared Project in place (tabs keep their reference)."""
@@ -362,10 +359,7 @@ class MainWindow(QMainWindow):
             app = QApplication.instance()
             if app is not None:
                 theme.apply_theme(app, self.theme_name)
-        try:
-            self.project.notify("settings")
-        except NotImplementedError:
-            pass
+        self.project.notify("settings")
         self._refresh_status([])
 
     def about(self) -> None:

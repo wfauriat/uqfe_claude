@@ -93,11 +93,6 @@ def test_presets_and_preview():
 
 
 # ---- run_case (one level-0 steady run shared by several tests) ----------------------------------
-@pytest.fixture(scope="module")
-def steady_record():
-    return case.run_case(BASE, 0, "steady", {})
-
-
 def test_run_case_steady_dfg_2d1(steady_record, tmp_path):
     rec = steady_record
     assert rec.ok and rec.mode == "steady" and rec.level == 0 and len(rec.config_hash) == 16
@@ -153,26 +148,25 @@ def _wait(pool, job_id, timeout=100.0, until=lambda i: i.status in ("done", "fai
     raise AssertionError(f"timeout waiting for {job_id}: {info}")
 
 
-@pytest.fixture(scope="module")
-def pool():
-    p = runners.RunnerPool(2)  # shared: workers stay warm (mesh/import cost is paid once)
-    yield p
-    p.shutdown()
+@pytest.fixture
+def pool(session_pool):  # shared session pool (conftest): workers stay warm
+    session_pool.set_n_runners(2)
+    return session_pool
 
 
 def test_campaign_cancel_resume_and_set_n_runners(pool, tmp_path):
     assert pool.n_runners == 2
-    plist = [dict(BASE, yc=0.19 + 0.01 * i) for i in range(4)]
+    plist = [dict(BASE, yc=0.19 + 0.01 * i) for i in range(3)]
     dirn = str(tmp_path / "study")
     j1 = pool.submit_campaign(plist, 0, "steady", dirn, name="first")
     info, ev, worst = _wait(pool, j1, until=lambda i: i.n_done >= 1)
-    assert info.n_total == 4 and info.kind == "campaign"
+    assert info.n_total == 3 and info.kind == "campaign"
     t0 = time.time()
     pool.cancel(j1)
     info, ev2, _ = _wait(pool, j1)
     assert info.status == "cancelled" and time.time() - t0 < 2.0
     n_kept = len(list((tmp_path / "study" / "runs").glob("*.npz")))
-    assert 1 <= n_kept < 4  # completed runs kept
+    assert 1 <= n_kept < 3  # completed runs kept
     assert not [e for e in ev + ev2 if e.kind == "error"]
     assert worst < 0.1  # poll() never blocks
     ds = pool.result(j1)
@@ -184,11 +178,11 @@ def test_campaign_cancel_resume_and_set_n_runners(pool, tmp_path):
     pool.set_n_runners(1)
     assert pool.n_runners == 1
     info, evs, worst = _wait(pool, j2)
-    assert info.status == "done" and info.n_done == 4 and info.progress == 1.0
+    assert info.status == "done" and info.n_done == 3 and info.progress == 1.0
     assert info.n_failed == 0 and worst < 0.1
     assert {"status", "progress", "result"} <= {e.kind for e in evs}
     ds = pool.result(j2)
-    assert len(ds.X) == 4 and ds.ok_mask.all()
+    assert len(ds.X) == 3 and ds.ok_mask.all()
     assert np.allclose(ds.X[:, ds.param_names.index("yc")], [p["yc"] for p in plist])
     assert np.all(np.diff(ds.scalars["C_D"]) != 0)
     deadline = time.time() + 5

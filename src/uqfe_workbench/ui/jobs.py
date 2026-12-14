@@ -51,18 +51,24 @@ class _Signals(QObject):
 
     @Slot(object)
     def _on_result(self, value: object) -> None:
-        if self._cb[0]:
-            self._cb[0](value)
+        self._call(0, value)
 
     @Slot(str)
     def _on_error(self, tb: str) -> None:
-        if self._cb[1]:
-            self._cb[1](tb)
+        self._call(1, tb)
 
     @Slot(object)
     def _on_progress(self, info: object) -> None:
-        if self._cb[2]:
-            self._cb[2](info)
+        self._call(2, info)
+
+    def _call(self, i: int, arg: object) -> None:
+        """Run callback ``i``; a callback whose widget was deleted meanwhile is dropped."""
+        if self._cb[i]:
+            try:
+                self._cb[i](arg)
+            except RuntimeError as e:
+                if "already deleted" not in str(e):
+                    raise
 
 
 class _Task(QRunnable):

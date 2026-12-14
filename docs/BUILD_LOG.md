@@ -105,3 +105,20 @@ synthetic known answers) was already met in G1–G2 and is unaffected. Estimated
   (+0.6–5.3 %); coverage over 10 truths consistent with nominal (wide binomial CIs).
 * Gate G4 passed. Remaining issue noted by T11: the unsteady CylinderModel stores the per-step
   history in `info` (~1 MB JSON per run in Study directories).
+* T17: workbench integration polish (one surrogate record format shared by Surrogates and Calibration,
+  project notifications, de-duplicated triangulation, runnable export scripts, shared test fixtures:
+  workbench tests 63 → 35 s), offscreen screenshots and `docs/WORKBENCH.md`. Re-spec v2 (user request):
+  animated snapshot history — opt-in `extra["snapshots"]` in `run_unsteady` (phase-aligned "period"
+  or "uniform" frames, float32, included in checkpoints, default runs bit-identical) and a player in
+  Results (single gouraud tripcolor updated by `set_array`, ≈ 28 ms per frame on level 0).
+* Coordinator housekeeping: stopped two never-ending watcher loops left by T07 and T10 (they kept the
+  agents in "waiting on background work").
+
+## Final state
+* Fast suite: 227 passed, 1 skipped (Qt fallback), 3 slow deselected, 85 s wall on an idle machine with
+  `OMP_NUM_THREADS=1` (target < 2 min); ruff check + format clean.
+* Open issues: unsteady `CylinderModel` stores the per-step history in `info` (~1 MB JSON per Study run);
+  level-1 Re_c sensitivity checked at 8 of 83 onset-map points; periodic-study test set is 32 points;
+  calibration coverage over 10–24 truths has wide binomial CIs; optimisation tab (U-h) and multi-fidelity
+  (U-i) stretch goals not done; G5 stretch: Newton (done), linear stability (done), parametric derivatives
+  not done.

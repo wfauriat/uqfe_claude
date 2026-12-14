@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
 from uqfe_workbench.ui.jobs import call_flex, default_services, first_attr
 from uqfe_workbench.ui.theme import status_colour
 from uqfe_workbench.ui.widgets.mpl_canvas import MplCanvas
+from uqfe_workbench.ui.widgets.player import SnapshotPlayer
 
 CMAPS = ("viridis", "RdBu_r", "coolwarm", "magma", "turbo", "gray")
 ZOOMS = ("full", "near obstacle", "wake")
@@ -129,6 +130,8 @@ class ResultsTab(QWidget):
         tabs.addTab(self.field_canvas, "Field")
         tabs.addTab(self.forces_canvas, "Forces")
         tabs.addTab(pbox, "Profile")
+        self.player = SnapshotPlayer()
+        tabs.addTab(self.player, "Animation")
         self.sub_tabs = tabs
         top = QWidget()
         tl = QVBoxLayout(top)
@@ -156,10 +159,7 @@ class ResultsTab(QWidget):
         self.csv_btn.clicked.connect(self._export_csv)
         self.npz_btn.clicked.connect(self._export_npz)
         self.field_canvas.canvas.mpl_connect("button_press_event", self._on_click)
-        try:
-            project.subscribe(self._on_project)
-        except NotImplementedError:
-            pass
+        project.subscribe(self._on_project)
 
     # -- data ----------------------------------------------------------------------------------
     @property
@@ -194,6 +194,7 @@ class ResultsTab(QWidget):
         status = "ok" if is_ok else str(getattr(rec, "status_name", _get(rec, "status")))
         digest = str(_get(rec, "config_hash", "hash", default=""))
         self.info_label.setText(f"Run {run_id}   status: {status}   config hash: {digest}")
+        self.player.set_record(rec)
         names = list(call_flex(self.svc.results.field_names, rec) or [])
         cur = self.field_box.currentText()
         self.field_box.blockSignals(True)

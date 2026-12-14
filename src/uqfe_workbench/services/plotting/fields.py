@@ -157,3 +157,91 @@ def plot_line_profile(
     if label:
         ax.legend(loc="best", fontsize=8)
     return fig
+
+
+class FrameArtist:
+    """One Gouraud ``tripcolor`` artist updated per frame with ``set_array`` (no contouring).
+
+    ``draw(fig)`` builds the axes once; ``update(i)`` swaps the node values and the time label; the
+    caller repaints (``canvas.draw_idle()``). Colour limits are fixed over all frames.
+    """
+
+    def __init__(
+        self, tri: Any, frames: np.ndarray, t: np.ndarray, vlim: tuple[float, float],
+        cmap: str = "viridis", obstacle_outline: np.ndarray | None = None, label: str = "",
+        zoom: str | tuple[float, float, float, float] | None = None,
+    ) -> None:  # fmt: skip
+        self.tri, self.frames, self.t = _as_tri(tri), frames, np.asarray(t, float)
+        self.vlim, self.cmap, self.outline = vlim, cmap, obstacle_outline
+        self.label, self.zoom = label, zoom
+        self.coll: Any = None
+        self.text: Any = None
+
+    def draw(self, fig: Figure) -> Figure:
+        fig.clear()
+        ax = fig.add_subplot(111)
+        self.coll = ax.tripcolor(
+            self.tri, self.frames[0], shading="gouraud", cmap=self.cmap,
+            vmin=self.vlim[0], vmax=self.vlim[1],
+        )  # fmt: skip
+        cb = fig.colorbar(self.coll, ax=ax, pad=0.01, fraction=0.04)
+        if self.label:
+            cb.set_label(self.label)
+        if self.outline is not None and len(self.outline):
+            ax.add_patch(Polygon(self.outline, closed=True, fc="0.85", ec="k", lw=0.8, zorder=5))
+        ax.add_patch(Rectangle((0, 0), 2.2, 0.41, fc="none", ec="k", lw=0.8, zorder=6))
+        box = _zoom_box(self.zoom) or (0.0, 0.0, 2.2, 0.41)
+        ax.set_xlim(box[0], box[2])
+        ax.set_ylim(box[1], box[3])
+        ax.set_aspect("equal")
+        ax.set_xlabel("x")
+        ax.set_ylabel("y")
+        self.text = ax.set_title(self._title(0))
+        return fig
+
+    def freeze_layout(self, fig: Figure) -> None:
+        """Fix the (constrained) layout after a first draw: later frames skip the layout solve."""
+        fig.canvas.draw()
+        fig.set_layout_engine("none")
+
+    def _title(self, i: int) -> str:
+        return f"{self.label}   t = {self.t[i]:.4f}   (frame {i + 1}/{len(self.t)})"
+
+    def update(self, i: int) -> None:
+        self.coll.set_array(self.frames[i])
+        self.text.set_text(self._title(i))
+
+
+def export_animation(
+    path: str, artist: FrameArtist, fps: int = 15, dpi: int = 80, figsize=(7.0, 3.2)
+) -> str:
+    """Write the frames of ``artist`` to a GIF (Pillow) or, for ``.mp4``, via ffmpeg if available.
+
+    Uses a private ``Figure``/Agg canvas, so the on-screen player is untouched."""
+    from matplotlib.animation import FFMpegWriter, PillowWriter
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    if str(path).lower().endswith(".mp4"):
+        if not FFMpegWriter.isAvailable():
+            raise RuntimeError("ffmpeg is not available on PATH: export a GIF instead")
+        writer: Any = FFMpegWriter(fps=fps)
+    else:
+        writer = PillowWriter(fps=fps)
+    fig = Figure(figsize=figsize, layout="constrained")
+    FigureCanvasAgg(fig)
+    art = FrameArtist(
+        artist.tri, artist.frames, artist.t, artist.vlim, artist.cmap, artist.outline,
+        artist.label, artist.zoom,
+    )  # fmt: skip
+    art.draw(fig)
+    with writer.saving(fig, str(path), dpi):
+        for i in range(len(art.t)):
+            art.update(i)
+            writer.grab_frame()
+    return str(path)
+
+
+def ffmpeg_available() -> bool:
+    from matplotlib.animation import FFMpegWriter
+
+    return bool(FFMpegWriter.isAvailable())

@@ -47,8 +47,8 @@ intervals are met on all three (`docs/VERIFICATION.md`).
 from ufe.dfg.case import DFGConfig
 from ufe.dfg.unsteady import run_unsteady
 
-cfg = DFGConfig(level=0, U_max=1.5, mode="unsteady")      # dt = 1/200 by default
-res = run_unsteady(cfg, checkpoint_dir="runs/quickstart_2d2")   # restartable, keyed by cfg.hash()
+cfg = DFGConfig(level=0, U_max=1.5, mode="unsteady")  # dt = 1/200 by default
+res = run_unsteady(cfg, checkpoint_dir="runs/quickstart_2d2")  # restartable, keyed by cfg.hash()
 print(res.status.name, {k: round(v, 4) for k, v in res.scalars.items()})
 # OK {'C_D_max': 3.2202, 'C_D_mean': 3.1895, 'C_D_amp': 0.0306, 'C_L_max': 0.9692, ...,
 #     'St': 0.3015, 'dp_half': 2.481, ...}
@@ -70,9 +70,9 @@ from uqkit.surrogates.gp import GaussianProcess
 from uqkit.testfunctions import ishigami, ishigami_sobol
 
 space = ParameterSpace([Parameter(f"x{i}", Uniform(-np.pi, np.pi)) for i in range(3)])
-X = sobol_sequence(space, 256, seed=1)                      # design
-gp = GaussianProcess().fit(X, ishigami(X))                   # surrogate
-d = saltelli_design(space, 1024, seed=2)                     # Sobol design, 1024 * 5 points
+X = sobol_sequence(space, 256, seed=1)  # design
+gp = GaussianProcess().fit(X, ishigami(X))  # surrogate
+d = saltelli_design(space, 1024, seed=2)  # Sobol design, 1024 * 5 points
 yA, yB, yAB = d.unstack(gp.predict(d.stack()))
 res = sobol_from_saltelli(yA, yB, yAB)
 S_ex, ST_ex, _ = ishigami_sobol()
@@ -90,13 +90,11 @@ from uqkit.space import Parameter, ParameterSpace, Uniform
 from uqkit.study import Study
 from ufe_uq import CylinderModel
 
-if __name__ == "__main__":      # required: pool workers re-import the main module
-    space = ParameterSpace(
-        [Parameter("Re", Uniform(10, 30)), Parameter("yc", Uniform(0.18, 0.22))]
-    )
+if __name__ == "__main__":  # required: pool workers re-import the main module
+    space = ParameterSpace([Parameter("Re", Uniform(10, 30)), Parameter("yc", Uniform(0.18, 0.22))])
     X = latin_hypercube(space, 4, seed=0)
     study = Study(CylinderModel(level=0, mode="steady"), space, "runs/quickstart_study", "demo")
-    ds = study.run(X, n_workers=2, progress=False)   # resumable: a re-run reuses the cache
+    ds = study.run(X, n_workers=2, progress=False)  # resumable: a re-run reuses the cache
     print(ds.summary(), ds.scalars["C_D"].round(3), ds.fields["speed"].shape)
 # {'total': 4, 'OK': 4} [4.742 5.075 5.685 6.921] (4, 5831)
 ```
@@ -178,3 +176,9 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 fitting, SMC) still needs these variables (an unprotected build campaign once reached load 31 on 20
 threads, see `docs/BUILD_LOG.md`). Measured throughput saturates at about 8 workers (`docs/VERIFICATION.md`).
 Scripts using `Study` with `n_workers > 1` need an `if __name__ == "__main__":` guard.
+
+## Workbench
+
+An optional desktop GUI (PySide6) drives the solver and the UQ tools interactively: single case and results,
+campaigns, surrogates, calibration, with animated snapshot histories of unsteady runs. Install it with
+`uv sync --extra gui` and start it with `uv run uqfe-workbench`. See [docs/WORKBENCH.md](docs/WORKBENCH.md).

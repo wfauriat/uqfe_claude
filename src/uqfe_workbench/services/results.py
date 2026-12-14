@@ -16,10 +16,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.linalg import splu
 
+from ufe.fem import assembly
 from ufe.fem.evaluate import PointEvaluator
 from ufe.fem.space import P1Space, P2Space
 from ufe.mesh.dfg import ObstacleGeometry, make_dfg_mesh
@@ -262,3 +265,92 @@ def history_window(record: Any) -> tuple[float, float] | None:
         return None
     K = float(record.config.get("extra", {}).get("K", 4)) if record.config else 4.0
     return max(t_end - K * T, 0.0), t_end
+
+
+# -- snapshot frames (animation) --------------------------------------------------------------
+class SnapshotFrames(NamedTuple):
+    """Frames of one field on the refined-triangulation nodes, with fixed colour limits."""
+
+    t: np.ndarray  # (n,)
+    frames: np.ndarray  # (n, n_nodes) float32
+    vmin: float
+    vmax: float
+
+
+SNAPSHOT_FIELDS = ("speed", "u_x", "u_y", "p", "vorticity")
+
+
+def has_snapshots(record: Any) -> bool:
+    s = getattr(record, "snapshots", None)
+    return bool(s) and "u" in s and len(s["t"]) > 0
+
+
+@lru_cache(maxsize=4)
+def _vorticity_operator(level: int, key: tuple[float, ...]):
+    """Sparse B (nQ, 2 N) with ``rhs = B @ [u_x; u_y]`` of the L2 projection of dv/dx - du/dy
+    (same weak form as ``ufe_uq.fields.vorticity``) and the factorised P1 mass matrix."""
+    V, Q = _spaces_cached(level, key)
+    q = V.quad(6)
+    g, N = q.g2, V.ndofs
+    cx = -np.einsum("tq,qi,tqj->tij", q.wdet, q.phi1, g[..., 1])  # on u_x dofs
+    cy = np.einsum("tq,qi,tqj->tij", q.wdet, q.phi1, g[..., 0])  # on u_y dofs
+    rows = np.broadcast_to(Q.dofs[:, :, None], cx.shape).ravel()
+    cols = np.broadcast_to(V.dofs[:, None, :], cx.shape).ravel()
+    B = coo_matrix(
+        (np.concatenate([cx.ravel(), cy.ravel()]),
+         (np.concatenate([rows, rows]), np.concatenate([cols, cols + N]))),
+        shape=(Q.ndofs, 2 * N),
+    ).tocsr()  # fmt: skip
+    return B, splu(assembly.mass(Q).tocsc())
+
+
+def snapshot_frames(record: Any, field: str, lim_pct: float = 99.5) -> SnapshotFrames:
+    """All frames of ``field`` (speed, u_x, u_y, p, vorticity) on the refined-triangulation nodes,
+    computed vectorised for the whole stack (vorticity: one sparse product plus one batched solve).
+    Colour limits are fixed over all frames (``lim_pct`` percentile of |value|; symmetric about 0
+    for u_y and vorticity)."""
+    if not has_snapshots(record):
+        raise ValueError("record has no snapshots (enable 'Record snapshots' for an unsteady run)")
+    sn = record.snapshots
+    g = geometry_of(record.geometry_params())
+    rt = refined_triangulation(record.level, g)
+    key = (g.xc, g.yc, g.a, g.b, g.angle)
+    u, p = np.asarray(sn["u"]), np.asarray(sn["p"])
+    N = rt.x.shape[0]
+    ux, uy = u[:, :N], u[:, N:]
+
+    def to_nodes_p1(v: np.ndarray) -> np.ndarray:
+        return np.concatenate([v, 0.5 * (v[:, rt.edges[:, 0]] + v[:, rt.edges[:, 1]])], axis=1)
+
+    if field == "speed":
+        fr = np.hypot(ux, uy)
+    elif field == "u_x":
+        fr = ux
+    elif field == "u_y":
+        fr = uy
+    elif field == "p":
+        fr = to_nodes_p1(p)
+    elif field == "vorticity":
+        B, lu = _vorticity_operator(int(record.level), key)
+        w = lu.solve(np.ascontiguousarray(B @ u.astype(float).T))  # (nQ, n)
+        fr = to_nodes_p1(w.T)
+    else:
+        raise KeyError(f"snapshot field {field!r} not in {SNAPSHOT_FIELDS}")
+    fr = np.ascontiguousarray(fr, dtype=np.float32)
+    if field in ("u_y", "vorticity"):
+        m = float(np.percentile(np.abs(fr), lim_pct)) or 1.0
+        lo, hi = -m, m
+    else:
+        lo, hi = (float(np.percentile(fr, 100 - lim_pct)), float(np.percentile(fr, lim_pct)))
+        if hi <= lo:
+            hi = lo + 1e-12
+    return SnapshotFrames(np.asarray(sn["t"], float), fr, lo, hi)
+
+
+def obstacle_outline(record: Any, n: int = 120) -> np.ndarray:
+    """(n, 2) polygon of the obstacle of a record (ellipse of its geometry)."""
+    g = geometry_of(record.geometry_params())
+    a = np.linspace(0.0, 2.0 * np.pi, n, endpoint=False)
+    c, s = np.cos(g.angle), np.sin(g.angle)
+    x, y = g.a * np.cos(a), g.b * np.sin(a)
+    return np.column_stack([g.xc + c * x - s * y, g.yc + s * x + c * y])

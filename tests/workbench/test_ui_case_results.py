@@ -216,12 +216,8 @@ def test_real_services_inline_pool_steady_level0(qtbot, tmp_path):
     _real_run_checks(qtbot, w, tmp_path)
 
 
-def test_real_runner_pool_steady_level0_and_cancel(qtbot, tmp_path):
-    if not _runners_ready():
-        pytest.skip("services.runners.RunnerPool not implemented yet")
-    from uqfe_workbench.services.runners import RunnerPool
-
-    w = MainWindow(Project(), pool=RunnerPool(1), load_registry=False)
+def test_real_runner_pool_steady_level0_and_cancel(qtbot, tmp_path, borrowed_pool):
+    w = MainWindow(Project(), pool=borrowed_pool, load_registry=False)
     qtbot.addWidget(w)
     w.show()
     # cancel first, then a full run

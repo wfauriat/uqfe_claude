@@ -44,13 +44,6 @@ SPACE_COLUMNS = ["name", "distribution", "parameters", "role", "unit"]
 STATUSES = ["all", "OK", "DIVERGED", "NOT_CONVERGED", "INVALID_INPUT", "TIMEOUT", "ERROR"]
 
 
-def notify(project: Any, topic: str) -> None:
-    try:
-        project.notify(topic)
-    except NotImplementedError:
-        pass
-
-
 def fmt_params(p: dict[str, float]) -> str:
     return ", ".join(f"{k}={v:g}" for k, v in p.items())
 
@@ -208,7 +201,7 @@ class CampaignTab(QWidget):
             self.issues.setPlainText(f"ERROR: invalid space: {exc}")
             return
         self.project.space = space.to_dict()
-        notify(self.project, "space")
+        self.project.notify("space")
         self.issues.setPlainText(
             "\n".join(f"{i.severity.upper()}: {i.message}" for i in issues) or "OK: no issue found"
         )
@@ -286,7 +279,7 @@ class CampaignTab(QWidget):
             "n_runs": self.design.n_runs,
             "seed": self.design.seed,
         }
-        notify(self.project, "design")
+        self.project.notify("design")
         self._draw_design()
         self.update_cost()
         self.n_runs_label.setText(f"{self.design.n_runs} runs in the current design")
@@ -579,7 +572,7 @@ class CampaignTab(QWidget):
         self.dataset_name = getattr(self, "_loading_name", "") or "dataset"
         if path:
             self.project.datasets[self.dataset_name] = path
-            notify(self.project, "dataset")
+            self.project.notify("dataset")
             self.dataset_changed.emit(self.dataset_name)
         cols = svc.dataset_columns(ds)
         for box in (self.x_box, self.y_box):
@@ -630,7 +623,7 @@ class CampaignTab(QWidget):
         filtered = svc.filter_status(self.dataset, self._status_filter())
         p = svc.row_params(filtered, r)
         self.project.case["params"] = p
-        notify(self.project, "case")
+        self.project.notify("case")
         self.row_sent.emit(p)
 
     def shutdown(self) -> None:

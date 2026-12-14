@@ -275,3 +275,36 @@ def test_p1_field_triangulation_and_p2_covers_mesh():
     e1, e2 = n2[t2[:, 1]] - n2[t2[:, 0]], n2[t2[:, 2]] - n2[t2[:, 0]]
     a = 0.5 * (e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0])
     assert (a > 0).all()
+
+
+# ------------------------------------------------------------------------ project records
+def test_project_record_format_and_calibration_input_selection(tmp_path):
+    from uqfe_workbench.services import calibration as CAL
+
+    rng = np.random.default_rng(0)
+    X = rng.uniform(0, 1, (14, 3))
+    ds = Dataset(["a", "b", "c"], X, np.zeros(14, int), {"y": X[:, 0] + 2 * X[:, 2]})
+    ds.save(tmp_path / "d")
+    rec = S.fit_scalars(ds, ["y"], S.ScalarSettings(kind="linear"), inputs=["a", "c"])
+    r = S.project_records("lin", rec, None, str(tmp_path / "d.npz"))["lin"]
+    assert {"model", "kind", "inputs", "outputs", "level", "coords", "script", "spec"} <= set(r)
+    assert r["inputs"] == ["a", "c"] and r["outputs"] == ["y"] and r["coords"] is None
+    compile(r["script"], "s", "exec")
+    # the model is fed the FULL space vector; only the "inputs" columns reach the surrogate
+    space = ParameterSpace([Parameter(n, Uniform(0, 1)) for n in "abc"])
+    obs = CAL.observations_manual(["y"], [1.5], [0.1])
+    m = CAL.assemble_model(space.to_dict(), {"lin": r}, obs, {"y": ("lin", 0)}, ["a", "b"])
+    mu, _ = m.predict_obs(np.array([[0.5, 0.9]]))  # a=0.5, b free (ignored), c nominal 0.5
+    assert mu[0, 0] == pytest.approx(0.5 + 2 * 0.5, abs=1e-8)
+    # refit from the spec reproduces the surrogate
+    rec2 = S.fit_from_spec(r["spec"])
+    assert rec2.inputs == ["a", "c"] and rec2.n_train == rec.n_train
+
+
+def test_field_triangulation_delegates_to_results():
+    from uqfe_workbench.services import results as R
+
+    nodes, tris = S.field_triangulation(0, "speed")
+    rt = R.refined_triangulation(0)
+    assert np.array_equal(tris, rt.triangles) and np.array_equal(nodes, rt.nodes)
+    assert callable(S.input_bounds)
