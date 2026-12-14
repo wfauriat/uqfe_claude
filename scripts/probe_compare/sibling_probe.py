@@ -85,5 +85,6 @@ np.savez_compressed(
     wall=time.time() - t0,
 )
 print(
-    f"wrote {out}: {len(frames)} frames, {mesh.triangles.shape[0]} P2 triangles, {time.time() - t0:.0f}s"
+    f"wrote {out}: {len(frames)} frames, {mesh.triangles.shape[0]} P2 triangles, "
+    f"{time.time() - t0:.0f}s"
 )

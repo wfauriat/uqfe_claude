@@ -52,8 +52,9 @@ def grid_weights(points, triangles, X, Y):
 def phase_frames(d, X, Y):
     t_snap, speed = d["t"], d["speed"]
     ht, hcl = d["hist_t"], d["hist_cl"]
-    # Period from all C_L maxima in the last 2 s of the per-step history (periodic regime), then each
-    # phase time is folded back into the snapshot window by whole periods (window length > T).
+    # Period from all C_L maxima in the last 2 s of the per-step history (periodic regime);
+    # then each phase time is folded back into the snapshot window by whole periods
+    # (the window is longer than T).
     sel = ht >= ht[-1] - 2.0
     tt, cl = ht[sel], hcl[sel]
     k = np.where((cl[1:-1] > cl[:-2]) & (cl[1:-1] >= cl[2:]))[0] + 1
@@ -148,7 +149,8 @@ def main():
         for im, r in zip(ims, runs, strict=True):
             im.set_data(r["frames"][j])
         sup.set_text(
-            f"Re = 100, ellipse b/a = 0.8 rotated {CASE['angle_deg']:.0f}°  ·  phase {j / N_PHASE:.2f} of each "
+            f"Re = 100, ellipse b/a = 0.8 rotated {CASE['angle_deg']:.0f}°  ·  "
+            f"phase {j / N_PHASE:.2f} of each "
             "solver's own shedding period (0 = C_L maximum)"
         )
         return ims
@@ -166,7 +168,8 @@ def main():
     (outdir / "summary.json").write_text(json.dumps(summary, indent=1))
     for r in runs:
         print(
-            f"{r['name']}: T = {r['T']:.4f} s, St = {r['St']:.4f}, C_L amp = {r['cl_amp']:.3f}, wall {r['wall']:.0f}s"
+            f"{r['name']}: T = {r['T']:.4f} s, St = {r['St']:.4f}, "
+            f"C_L amp = {r['cl_amp']:.3f}, wall {r['wall']:.0f}s"
         )
     print(f"wrote {outdir}/speed_sync.gif, speed_phase0.png, summary.json (vmax = {vmax:.3f})")
 
