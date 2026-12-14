@@ -35,7 +35,18 @@ _CACHE_MAX = 8
 
 
 def _setup(config: DFGConfig) -> _Setup:
-    key = (config.level, config.xc, config.yc, config.a, config.b, config.angle, config.inflow_asym)
+    # The cached SteadyNS holds the Dirichlet data, so every quantity entering it (geometry,
+    # U_max, inflow_asym) must be in the key (bug found by T09: U_max was missing).
+    key = (
+        config.level,
+        config.xc,
+        config.yc,
+        config.a,
+        config.b,
+        config.angle,
+        config.inflow_asym,
+        config.U_max,
+    )
     hit = _CACHE.get(key)
     if hit is None:
         mesh = make_dfg_mesh(config.level, config.geometry())

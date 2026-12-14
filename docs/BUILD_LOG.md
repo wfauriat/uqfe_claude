@@ -41,3 +41,21 @@ C_L,max ≈ 0.986, C_D,max ≈ 3.22).
   (C_L,max −3 %, others within 1 %). Restart from checkpoints bit-identical.
 * Issue: T07's fast tests take ~15 s unloaded / 37 s under load (restart test 19 s).
 * Gate G2 passed (sensitivity + calibration verified on synthetic data in G1/T05).
+
+## G3 — adapter + steady end-to-end study (T08, T09)
+* T08 adapter `ufe_uq.CylinderModel`: parameter mapping, status mapping, FE-mass field weights on
+  the reference geometry; pool robustness (invalid geometry rows recorded, study continues).
+  Cost: level-0 steady ≈ 2.5 s; throughput saturates ≈ 3 runs/s at 8 workers (memory-bound).
+* T09 steady study (5 parameters, Re 9.5–38): every scalar and field learnable (test Q² ≥ 0.9999),
+  Sobol indices of U_max and ν equal for dimensionless outputs (dimensional-analysis check passed),
+  calibration against level-1/2 truths with surrogate variance + discretisation-bias term;
+  coverage 0.96 at nominal 95 % (realistic noise).
+* **Bug found by T09 (rework):** `ufe.dfg.steady._setup` cached the SteadyNS problem (which holds
+  the Dirichlet data) under a key without `U_max` → same-geometry runs with different U_max in one
+  process silently reused the first inflow (status OK!). Corrupted 4/448 Saltelli and 7/120 Morris
+  rows in T09's first pass; T09 re-ran them with a cache-clearing wrapper. Coordinator fixed the
+  key and added a regression test. T10/T11 unaffected (fixed U_max / unsteady driver).
+* Resource incident: pool workers inherited multi-threaded BLAS (load 31 on 20 threads);
+  workers were told to export single-thread BLAS env vars. Lesson: `uqkit.study` sets threads in
+  the worker initialiser, but scripts that fit surrogates in the parent still need the env vars.
+* Gate G3 passed.

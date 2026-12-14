@@ -57,3 +57,17 @@ def test_level2_inside_schaefer_turek_intervals():
     assert res.status == RunStatus.OK
     for k, (lo, hi) in INTERVALS.items():
         assert lo <= res.scalars[k] <= hi, (k, res.scalars[k])
+
+
+def test_cache_distinguishes_inflow_speed():
+    """Regression (T09): same geometry, different U_max in one process must not reuse the BCs."""
+    from ufe.dfg.case import CASE_2D1
+    from ufe.dfg.steady import clear_cache, run_steady
+
+    clear_cache()
+    r_low = run_steady(CASE_2D1.replace(U_max=0.2))
+    r_ref = run_steady(CASE_2D1)
+    clear_cache()
+    r_fresh = run_steady(CASE_2D1)
+    assert abs(r_ref.scalars["C_D"] - r_fresh.scalars["C_D"]) < 1e-9
+    assert abs(r_low.scalars["C_D"] - r_ref.scalars["C_D"]) > 0.1
