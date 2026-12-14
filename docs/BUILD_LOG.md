@@ -66,3 +66,35 @@ T11 re-scoped while running: the 192-point Sobol training sequence is split into
 small solver spot-check; level-1 calibration truths capped at the 12 already queued (coverage
 reported with binomial uncertainty). Verification acceptance (DFG intervals, convergence orders,
 synthetic known answers) was already met in G1–G2 and is unaffected. Estimated saving 30–45 min.
+* Second cut (user decision): the unsteady study is level-0 only. Paired level-0/level-1
+  verification runs were dropped, and level-1 runs are kept only as calibration truths (completed or
+  near-complete ones; the rest cancelled). The discretisation-bias term comes from any completed pairs,
+  or else from the measured level-0-vs-finest DFG 2D-2 deviations.
+
+## G4 — shedding onset (T10) and periodic study (T11, in progress)
+* T10: linear stability of the steady solution (generalized eigenproblem J q = λ M q, ARPACK
+  shift-invert, k = 2 per shift; k = 4–6 converged far slower). Re_c = 48.98 (level 0) / 48.99
+  (level 1), St_c = 0.268 for the reference geometry; 83-point map over the 5-D box gives Re_c
+  36.6–76.3 (aspect ratio dominates). Unsteady confirmation at Re 44/48/52/58 (amplitude fit 48.7).
+  Steady-study box vs onset: 0 of 4·10⁵ MC draws above Re_c (margin ≈ 6 Re units), so the early
+  worry that the steady study straddled the onset was unfounded: the low Re_c values come from
+  aspect/angle variations that the steady study does not use.
+* Resource incidents (coordinator monitoring): (1) CPU oversubscription, load 31 on 20 threads:
+  pool workers inheriting multi-threaded BLAS, several stages launched concurrently; (2) memory, 1.5 GB
+  available and swap 3.1/4 GB: T10's stability pool workers grew to 2–2.7 GB each (pool reused workers,
+  caches accumulated) → fixed with `maxtasksperchild=1` and 2 processes. A coordinator `kill` was first
+  blocked by the auto-mode permission check, then user-approved; by then T10 had stopped the pool itself.
+* Mid-run re-scopes of T11 (user decisions): see "G4 compute dial-down" above; final cut: level-0
+  data stopped at 160 runs (128 train + 32 test), analysis trimmed (one Sobol map, single learning-curve
+  fits, phase hazard from stored data). T10 told to stop its level-1 check and long validation run.
+
+## WP5 — workbench GUI (user-requested extension beyond SPEC §9)
+* Spec drafted by the coordinator (`docs/plans/WP5-workbench-gui.md`), revised with the user:
+  PySide6, optional `gui` extra (core packages install without Qt), thin `services` layer (no Qt; the
+  only workbench code importing ufe/uqkit/ufe_uq) under a `ui` layer, adjustable runner count,
+  read-only operations log, optimisation tab deferred. Layering enforced by tests.
+* Four parallel workers (T13 services core + back-end hooks, T14 shell/Case/Results, T15
+  Campaign/Surrogates, T16 Calibration), coded against coordinator-written frozen stubs; all integrated
+  against the real RunnerPool without API mismatches. Back-end additions: `run_unsteady(progress=...)`,
+  `Study.run(should_stop=...)`, `CylinderModel.progress` (defaults unchanged, tested).
+* T17 (polish + screenshots + WORKBENCH.md) running.
