@@ -1,0 +1,43 @@
+{
+ "runs": [
+  {
+   "name": "this build (uqfe_claude, Claude swarm)",
+   "level": "1",
+   "n_tri": 8212,
+   "dt": 0.0025,
+   "T": 0.31145723773737954,
+   "St": 0.32107136352477356,
+   "cl_amp": 0.4574495509761626,
+   "wall": 312.88281440734863
+  },
+  {
+   "name": "sibling (uqfe autom-build, gemini swarm)",
+   "level": "fine",
+   "n_tri": 7168,
+   "dt": 0.0003333333333333333,
+   "T": 0.31373068957941896,
+   "St": 0.31874471743283384,
+   "cl_amp": 0.4008396555224603,
+   "wall": 497.7728006839752
+  }
+ ],
+ "vmax": 2.018341380335059,
+ "case": {
+  "description": "DFG 2D-2-like probe: Re = 100 (U_max = 1.5, nu = 1e-3), elliptical obstacle of the same area as the DFG circle, aspect b/a = 0.8, rotated 10 deg counter-clockwise; same physical case for both solvers",
+  "U_max": 1.5,
+  "nu": 0.001,
+  "xc": 0.2,
+  "yc": 0.2,
+  "a": 0.05590169943749474,
+  "b": 0.044721359549995794,
+  "angle_deg": 10.0,
+  "t_develop": 6.0,
+  "window": 0.5,
+  "ours_level": 1,
+  "sibling_level": "fine",
+  "snap_dt": 0.005,
+  "dt_ours": 0.0025,
+  "dt_sibling": 0.0003333333333333333,
+  "dt_note": "Same physics, each solver at its own stable step: ours is semi-implicit in convection (dt = 0.0025 stable); the sibling's BDF2-AB2 has explicit AB2 convection and its own CFL rule (_estimate_cfl_safe_dt) gives 3.56e-4 on 'fine' for this geometry; dt = 0.0025 diverged at t = 0.21. Snapshots every 0.005 s for both."
+ }
+}
