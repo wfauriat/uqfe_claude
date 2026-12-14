@@ -87,3 +87,24 @@ def test_throughput_benchmark():
     X = np.random.default_rng(0).random((6, 2))
     out = throughput_benchmark(ToyModel(), X, (1, 2), space=space())
     assert set(out) == {1, 2} and all(v > 0 for v in out.values())
+
+
+def test_should_stop_keeps_completed_and_resumes(tmp_path):
+    X = np.column_stack([np.linspace(0.1, 0.9, 6), np.full(6, 0.5)])
+    for n_workers in (1, 2):
+        d = tmp_path / f"w{n_workers}"
+        st = Study(ToyModel(sleep=0.05), space(), d, "stop")
+        ds = st.run(X, n_workers=n_workers, progress=False, should_stop=lambda: True)
+        assert len(ds.X) == 0  # stopped before anything started
+        n_calls = []
+
+        def stop_after_two(n_calls=n_calls, st=st):
+            n_calls.append(1)
+            return len(list(st.runs_dir.glob("*.npz"))) >= 2
+
+        ds = st.run(X, n_workers=n_workers, progress=False, should_stop=stop_after_two)
+        assert 2 <= len(ds.X) < 6 and ds.ok_mask.all()
+        n_done = len(ds.X)
+        ds2 = st.run(X, n_workers=n_workers, progress=False)  # resume, completed runs kept
+        assert len(ds2.X) == 6 and ds2.ok_mask.all()
+        assert len(list(st.runs_dir.glob("*.npz"))) == 6 and n_done <= 6

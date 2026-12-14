@@ -22,6 +22,7 @@ Time-mean fields ``u_x_mean, u_y_mean`` (P2 nodes), ``p_mean`` (P1), RMS fluctua
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -105,10 +106,17 @@ def run_unsteady(
     config: DFGConfig,
     checkpoint_dir: str | Path | None = None,
     *,
+    progress: Callable[[dict], None] | None = None,
+    progress_every: int = 20,
     _interrupt_at: int | None = None,
     _keep_state: bool = False,
 ) -> RunResult:
-    """Integrate the DFG problem to the periodic state and measure; see module docstring."""
+    """Integrate the DFG problem to the periodic state and measure; see module docstring.
+
+    ``progress`` (optional, plain Python) is called every ``progress_every`` steps (overridable by
+    ``config.extra["progress_every"]``) with ``{"t", "step", "C_D", "C_L"}`` (latest values);
+    exceptions it raises propagate.
+    """
     t_wall0 = time.perf_counter()
     ex = config.extra
     K = int(ex.get("K", 4))
@@ -116,6 +124,7 @@ def run_unsteady(
     tol_T, tol_A = float(ex.get("tol_T", 1e-3)), float(ex.get("tol_A", 1e-3))
     amp_min = float(ex.get("amp_min", 0.05))
     R = int(ex.get("refactor_every", 20))
+    p_every = max(1, int(ex.get("progress_every", progress_every)))
     ck_every = max(R, (int(ex.get("checkpoint_every", 500)) // R) * R)
     dt = config.dt if config.dt > 0 else default_dt(config)
     t_cap = config.t_end if config.t_end > 0 else float(ex.get("t_max", 200.0))
@@ -175,6 +184,11 @@ def run_unsteady(
             acc.cd_hist.append(scale * fd)
             acc.cl_hist.append(scale * fl)
             acc.dp_hist.append(float(s.p[pf] - s.p[pr]))
+            if progress is not None and s.step % p_every == 0:
+                progress(
+                    {"t": float(s.t), "step": int(s.step), "C_D": acc.cd_hist[-1],
+                     "C_L": acc.cl_hist[-1]}
+                )  # fmt: skip
             k = len(acc.t_hist) - 1
             if acc.win_start < 0:
                 _detect(acc, k, dt, K, n_cyc, tol_T, tol_A, amp_min, steady_n, steady_eps)

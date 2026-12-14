@@ -86,6 +86,8 @@ class CylinderModel:
     base: DFGConfig = field(default_factory=DFGConfig)
     fields: tuple[str, ...] | None = None
     checkpoint_dir: str | None = None
+    # optional plain-Python callback for unsteady runs (see ufe.dfg.unsteady.run_unsteady)
+    progress: Any = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if self.mode not in ("steady", "unsteady"):
@@ -139,7 +141,7 @@ class CylinderModel:
             else:
                 from ufe.dfg.unsteady import run_unsteady
 
-                res = run_unsteady(cfg, self.checkpoint_dir)
+                res = run_unsteady(cfg, self.checkpoint_dir, progress=self.progress)
             status = Status(int(res.status))
             info.update({k: v for k, v in res.info.items() if k != "residual_history"})
             scalars: dict[str, float] = {}

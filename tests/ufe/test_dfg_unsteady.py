@@ -106,3 +106,16 @@ def test_dfg_2d2_level0_default_run_ok():
     assert res.status == RunStatus.OK
     assert 0.29 < res.scalars["St"] < 0.31
     assert set(res.fields) >= {"u_x_mean", "u_y_mean", "p_mean", "u_rms", "p_rms", "v_h1_amp"}
+
+
+def test_progress_callback():
+    calls = []
+    res = run_unsteady(_short_cfg(), progress=calls.append, progress_every=5)
+    assert res.status == RunStatus.NOT_CONVERGED  # time cap, but the callback ran
+    assert [c["step"] for c in calls] == [5, 10, 15]
+    assert set(calls[0]) == {"t", "step", "C_D", "C_L"}
+    assert calls[-1]["t"] == pytest.approx(0.3)
+    assert np.isfinite(calls[-1]["C_D"])
+    # default behaviour unchanged: no callback, same result
+    res2 = run_unsteady(_short_cfg())
+    assert res2.info["history"]["C_D"][-1] == res.info["history"]["C_D"][-1]

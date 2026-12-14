@@ -8,6 +8,10 @@ Parallelism uses ``ProcessPoolExecutor`` (forkserver, else spawn); BLAS/OpenMP t
 in the workers. Per-run ``timeout`` is enforced inside the worker with ``SIGALRM`` (Unix, main
 thread): it interrupts Python-level code, not long-running C calls that never return to the
 interpreter.
+
+Cooperative cancellation: ``Study.run(..., should_stop=callable)`` is polled between runs; once it
+returns True no further run is started, runs already in flight finish and are stored, and the
+returned Dataset contains the completed runs only (in design order). Re-running resumes.
 """
 
 from __future__ import annotations
@@ -21,8 +25,9 @@ import sys
 import tempfile
 import time
 import traceback
-from collections.abc import Iterator
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from collections import deque
+from collections.abc import Callable, Iterator
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from pathlib import Path
 from typing import Any
 
@@ -164,7 +169,9 @@ class Study:
         n_workers: int = 1,
         timeout: float | None = None,
         progress: bool = True,
+        should_stop: Callable[[], bool] | None = None,
     ) -> Dataset:
+        """Run (or load from cache) every row of ``X`` (``should_stop``: see module docstring)."""
         X = self._as_array(X)
         dicts = self.space.as_dicts(X)
         hashes = [self.run_hash(p) for p in dicts]
@@ -173,16 +180,25 @@ class Study:
             if h not in todo and not self._exists(h):
                 todo[h] = p
         if todo:
-            self._run_batch(todo, n_workers, timeout, progress)
+            self._run_batch(todo, n_workers, timeout, progress, should_stop)
         elif progress:
             print(f"[study] all {len(hashes)} runs cached", file=sys.stderr)
-        results = {h: self._load(h) for h in dict.fromkeys(hashes)}
         # fixed parameters are overridden by their value in as_dicts: reflect that in X
         Xd = np.array([[d[n] for n in self.space.names] for d in dicts])
-        return Dataset.from_results(self.space, Xd, [results[h] for h in hashes], hashes)
+        keep = [i for i, h in enumerate(hashes) if self._exists(h)]  # all, unless stopped early
+        results = {hashes[i]: self._load(hashes[i]) for i in dict.fromkeys(keep)}
+        Xk = Xd[keep].reshape(len(keep), len(self.space.names))
+        return Dataset.from_results(
+            self.space, Xk, [results[hashes[i]] for i in keep], [hashes[i] for i in keep]
+        )
 
     def _run_batch(
-        self, todo: dict[str, dict[str, float]], n_workers: int, timeout: float | None, prog: bool
+        self,
+        todo: dict[str, dict[str, float]],
+        n_workers: int,
+        timeout: float | None,
+        prog: bool,
+        should_stop: Callable[[], bool] | None = None,
     ) -> None:
         total, done, t0 = len(todo), 0, time.perf_counter()
 
@@ -195,6 +211,8 @@ class Study:
 
         if n_workers <= 1:
             for h, p in todo.items():
+                if should_stop is not None and should_stop():
+                    return
                 self._store(h, _execute(self.model, p, timeout))
                 done += 1
                 report()
@@ -206,19 +224,36 @@ class Study:
                 n_workers, mp_context=mp.get_context(method), initializer=_worker_init
             ) as pool,
         ):
-            futs = {pool.submit(_worker, (self.model, p, timeout)): h for h, p in todo.items()}
-            for fut in as_completed(futs):
-                h = futs[fut]
-                try:
-                    res = fut.result()
-                except Exception as exc:  # e.g. BrokenProcessPool, unpicklable result
-                    res = ModelResult(
-                        Status.ERROR,
-                        info={"error": f"{type(exc).__name__}: {exc}", "wall_time": float("nan")},
-                    )
-                self._store(h, res)
-                done += 1
-                report()
+            pending = deque(todo.items())
+            inflight: dict[Any, str] = {}
+            while pending or inflight:
+                stop = should_stop is not None and should_stop()
+                if stop:
+                    pending.clear()
+                while pending and len(inflight) < n_workers:
+                    h, p = pending.popleft()
+                    inflight[pool.submit(_worker, (self.model, p, timeout))] = h
+                if not inflight:
+                    break
+                done_set, _ = wait(
+                    inflight, timeout=0.1 if should_stop is not None else None,
+                    return_when=FIRST_COMPLETED,
+                )  # fmt: skip
+                for fut in done_set:
+                    h = inflight.pop(fut)
+                    try:
+                        res = fut.result()
+                    except Exception as exc:  # e.g. BrokenProcessPool, unpicklable result
+                        res = ModelResult(
+                            Status.ERROR,
+                            info={
+                                "error": f"{type(exc).__name__}: {exc}",
+                                "wall_time": float("nan"),
+                            },
+                        )
+                    self._store(h, res)
+                    done += 1
+                    report()
 
 
 def throughput_benchmark(
